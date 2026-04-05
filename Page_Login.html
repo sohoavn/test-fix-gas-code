@@ -1,0 +1,86 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Enhanced Login Handler
+ *  File: Page_Login.html
+ *  Extends login functionality from Index.html
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+var LoginHelper = (function() {
+
+  /**
+   * enhanceLoginScreen — Add center info to login screen
+   * Called after system info is loaded but user is not logged in
+   */
+  function enhanceLoginScreen(config) {
+    if (!config) return;
+
+    var card = document.querySelector('.login-card');
+    if (!card) return;
+
+    // Update center name if available
+    var h1 = card.querySelector('h1');
+    if (h1 && config.centerName) {
+      h1.textContent = config.centerName;
+    }
+
+    // Add logo if available
+    if (config.centerLogo) {
+      var logoEl = card.querySelector('.login-logo');
+      if (logoEl) {
+        logoEl.innerHTML = '<img src="' + config.centerLogo + '" style="max-height:64px;border-radius:12px;" onerror="this.textContent=\'🎓\'">';
+      }
+    }
+
+    // Update subtitle with slogan
+    var subtitle = card.querySelector('.login-subtitle');
+    if (subtitle && config.centerSlogan) {
+      subtitle.textContent = config.centerSlogan;
+    }
+
+    // Add contact info below login button
+    var footer = card.querySelector('.login-footer');
+    if (footer) {
+      var contactHtml = '';
+      if (config.centerPhone) {
+        contactHtml += '<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px;">📞 ' + _esc(config.centerPhone) + '</span>';
+      }
+      if (config.centerEmail) {
+        contactHtml += '<span style="display:inline-flex;align-items:center;gap:4px;">📧 ' + _esc(config.centerEmail) + '</span>';
+      }
+      if (contactHtml) {
+        footer.innerHTML = '<div style="margin-bottom:8px;font-size:12px;color:var(--gray-500);">' + contactHtml + '</div>' + footer.innerHTML;
+      }
+    }
+  }
+
+  /**
+   * showLoginError — Display error with animation
+   */
+  function showLoginError(message) {
+    var errDiv = _el('loginError');
+    if (!errDiv) return;
+    errDiv.style.display = 'flex';
+    errDiv.innerHTML = '<span class="material-icons-round">error</span> ' + _esc(message);
+    errDiv.style.animation = 'none';
+    errDiv.offsetHeight; // Trigger reflow
+    errDiv.style.animation = 'slideUp 0.3s ease';
+  }
+
+  /**
+   * hideLoginError
+   */
+  function hideLoginError() {
+    var errDiv = _el('loginError');
+    if (errDiv) errDiv.style.display = 'none';
+  }
+
+  return {
+    enhanceLoginScreen: enhanceLoginScreen,
+    showLoginError:     showLoginError,
+    hideLoginError:     hideLoginError
+  };
+
+})();
+</script>

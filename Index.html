@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <base target="_top">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+
+  <?!= include('Stylesheet') ?>
+</head>
+<body>
+
+  <!-- ═══ LOADING SCREEN ═══ -->
+  <div id="loadingScreen" class="loading-screen">
+    <div class="loading-content">
+      <div class="loading-logo">🎓</div>
+      <h2>SKILLUP</h2>
+      <p>Management System</p>
+      <div class="loading-spinner">
+        <div class="spinner"></div>
+      </div>
+      <p class="loading-text">Đang khởi tạo hệ thống...</p>
+    </div>
+  </div>
+
+  <!-- ═══ LOGIN SCREEN ═══ -->
+  <div id="loginScreen" class="login-screen" style="display:none;">
+    <div class="login-card">
+      <div class="login-logo">🎓</div>
+      <h1>SKILLUP</h1>
+      <p class="login-subtitle">Hệ thống quản lý học viên</p>
+      <div class="login-info">
+        <span class="material-icons-round">account_circle</span>
+        <span id="loginEmail">Đang xác thực...</span>
+      </div>
+      <button id="btnLogin" class="btn btn-primary btn-lg btn-block" onclick="App.login()">
+        <span class="material-icons-round">login</span>
+        Đăng nhập hệ thống
+      </button>
+      <div id="loginError" class="alert alert-danger" style="display:none;"></div>
+      <p class="login-footer">Phiên bản 1.0.0 &copy; 2026 SKILLUP Center</p>
+    </div>
+  </div>
+
+  <!-- ═══ MAIN APP LAYOUT ═══ -->
+  <div id="appLayout" class="app-layout" style="display:none;">
+
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-logo">
+          <span class="logo-icon">🎓</span>
+          <span class="logo-text" id="sidebarTitle">SKILLUP</span>
+        </div>
+        <button class="sidebar-toggle" onclick="App.toggleSidebar()" title="Thu gọn menu">
+          <span class="material-icons-round">menu</span>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <!-- Dynamic nav items injected by JS -->
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-info" id="sidebarUser">
+          <div class="user-avatar" id="userAvatar">A</div>
+          <div class="user-details">
+            <div class="user-name" id="userName">Admin</div>
+            <div class="user-role" id="userRole">ADMIN</div>
+          </div>
+          <button class="btn-icon" onclick="App.showUserMenu()" title="Menu">
+            <span class="material-icons-round">more_vert</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+      <!-- HEADER -->
+      <header class="main-header">
+        <div class="header-left">
+          <button class="btn-icon mobile-menu-toggle" onclick="App.toggleSidebar()">
+            <span class="material-icons-round">menu</span>
+          </button>
+          <div class="breadcrumb" id="breadcrumb">
+            <span>Dashboard</span>
+          </div>
+        </div>
+        <div class="header-right">
+          <div class="header-center-name" id="headerCenterName">SKILLUP</div>
+          <button class="btn-icon" onclick="App.refreshPage()" title="Làm mới">
+            <span class="material-icons-round">refresh</span>
+          </button>
+          <div class="header-user-menu">
+            <button class="btn-icon user-menu-btn" onclick="App.toggleUserDropdown()">
+              <div class="header-avatar" id="headerAvatar">A</div>
+            </button>
+            <div class="user-dropdown" id="userDropdown">
+              <div class="dropdown-header">
+                <strong id="dropdownName">Admin</strong>
+                <small id="dropdownEmail">admin@gmail.com</small>
+              </div>
+              <div class="dropdown-divider"></div>
+              <a class="dropdown-item" onclick="App.navigate('profile')">
+                <span class="material-icons-round">person</span> Hồ sơ cá nhân
+              </a>
+              <a class="dropdown-item" onclick="App.navigate('settings')">
+                <span class="material-icons-round">settings</span> Cài đặt
+              </a>
+              <div class="dropdown-divider"></div>
+              <a class="dropdown-item text-danger" onclick="App.logout()">
+                <span class="material-icons-round">logout</span> Đăng xuất
+              </a>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- PAGE CONTENT -->
+      <div class="page-content" id="pageContent">
+        <!-- Dynamic page content loaded here -->
+        <div class="page-placeholder">
+          <span class="material-icons-round" style="font-size:64px;color:var(--gray-300);">dashboard</span>
+          <p style="color:var(--gray-400);">Đang tải...</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ═══ OVERLAY (Mobile sidebar) ═══ -->
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="App.toggleSidebar()"></div>
+
+  <!-- ═══ TOAST CONTAINER ═══ -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ═══ MODAL CONTAINER ═══ -->
+  <div class="modal-overlay" id="modalOverlay" style="display:none;" onclick="App.closeModal()">
+    <div class="modal-dialog" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalTitle">Modal</h3>
+        <button class="btn-icon" onclick="App.closeModal()">
+          <span class="material-icons-round">close</span>
+        </button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <!-- ═══ CONFIRM DIALOG ═══ -->
+  <div class="modal-overlay" id="confirmOverlay" style="display:none;">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" id="confirmTitle">Xác nhận</h3>
+      </div>
+      <div class="modal-body" id="confirmBody">
+        <p id="confirmMessage">Bạn có chắc chắn?</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="App.closeConfirm(false)">Hủy</button>
+        <button class="btn btn-danger" id="confirmBtn" onclick="App.closeConfirm(true)">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ USER MENU POPUP (mobile) ═══ -->
+  <div class="user-menu-popup" id="userMenuPopup" style="display:none;">
+    <div class="popup-card">
+      <div class="popup-header">
+        <div class="popup-avatar" id="popupAvatar">A</div>
+        <div>
+          <div class="popup-name" id="popupName">Admin</div>
+          <div class="popup-email" id="popupEmail">admin@gmail.com</div>
+          <div class="popup-role" id="popupRole">ADMIN</div>
+        </div>
+      </div>
+      <div class="popup-divider"></div>
+      <a class="popup-item" onclick="App.navigate('profile');App.closeUserMenu();">
+        <span class="material-icons-round">person</span> Hồ sơ cá nhân
+      </a>
+      <a class="popup-item" onclick="App.navigate('settings');App.closeUserMenu();">
+        <span class="material-icons-round">settings</span> Cài đặt
+      </a>
+      <div class="popup-divider"></div>
+      <a class="popup-item text-danger" onclick="App.logout()">
+        <span class="material-icons-round">logout</span> Đăng xuất
+      </a>
+      <button class="btn btn-ghost btn-block" style="margin-top:12px;" onclick="App.closeUserMenu()">Đóng</button>
+    </div>
+  </div>
+
+  <?!= include('Components') ?>
+  <?!= include('JavaScript') ?>
+
+</body>
+</html>

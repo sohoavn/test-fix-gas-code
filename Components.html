@@ -1,0 +1,307 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Reusable UI Components
+ *  File: Components.html
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+// ─── TABLE COMPONENT ─────────────────────────────────────────
+
+var TableComponent = {
+  /**
+   * Render a data table
+   * @param {Object} config
+   *   - columns: [{key, label, width, render, align}]
+   *   - data: array of objects
+   *   - total: total records
+   *   - page: current page
+   *   - limit: items per page
+   *   - onPageChange: function(page)
+   *   - emptyMessage: string
+   *   - emptyIcon: material icon name
+   */
+  render: function(config) {
+    var columns = config.columns || [];
+    var data = config.data || [];
+    var total = config.total || 0;
+    var page = config.page || 1;
+    var limit = config.limit || 20;
+    var totalPages = Math.ceil(total / limit) || 1;
+
+    if (data.length === 0) {
+      return '<div class="empty-state">' +
+        '<span class="material-icons-round">' + (config.emptyIcon || 'inbox') + '</span>' +
+        '<h3>' + (config.emptyMessage || 'Chưa có dữ liệu') + '</h3>' +
+        '<p>Hãy bắt đầu thêm dữ liệu mới.</p>' +
+        '</div>';
+    }
+
+    var html = '<div class="table-wrapper"><table>';
+
+    // Header
+    html += '<thead><tr>';
+    columns.forEach(function(col) {
+      var style = col.width ? ' style="width:' + col.width + '"' : '';
+      var align = col.align ? ' style="text-align:' + col.align + '"' : '';
+      html += '<th' + style + align + '>' + _esc(col.label) + '</th>';
+    });
+    html += '</tr></thead>';
+
+    // Body
+    html += '<tbody>';
+    data.forEach(function(row, idx) {
+      html += '<tr>';
+      columns.forEach(function(col) {
+        var align = col.align ? ' style="text-align:' + col.align + '"' : '';
+        var content = '';
+        if (typeof col.render === 'function') {
+          content = col.render(row, idx);
+        } else {
+          content = _esc(row[col.key] || '');
+        }
+        html += '<td' + align + '>' + content + '</td>';
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+
+    // Pagination
+    if (totalPages > 1) {
+      var paginationId = 'pagination_' + Date.now();
+      html += '<div class="pagination">';
+      html += '<div class="pagination-info">Hiển thị ' + ((page-1)*limit + 1) + '-' + Math.min(page*limit, total) + ' / ' + total + ' bản ghi</div>';
+      html += '<div class="pagination-buttons">';
+
+      html += '<button class="pagination-btn" onclick="' + config.onPageChangeFn + '(1)" ' + (page<=1?'disabled':'') + '>&laquo;</button>';
+      html += '<button class="pagination-btn" onclick="' + config.onPageChangeFn + '(' + (page-1) + ')" ' + (page<=1?'disabled':'') + '>&lsaquo;</button>';
+
+      var startPage = Math.max(1, page - 2);
+      var endPage = Math.min(totalPages, page + 2);
+
+      for (var p = startPage; p <= endPage; p++) {
+        html += '<button class="pagination-btn' + (p===page?' active':'') + '" onclick="' + config.onPageChangeFn + '(' + p + ')">' + p + '</button>';
+      }
+
+      html += '<button class="pagination-btn" onclick="' + config.onPageChangeFn + '(' + (page+1) + ')" ' + (page>=totalPages?'disabled':'') + '>&rsaquo;</button>';
+      html += '<button class="pagination-btn" onclick="' + config.onPageChangeFn + '(' + totalPages + ')" ' + (page>=totalPages?'disabled':'') + '>&raquo;</button>';
+
+      html += '</div></div>';
+    }
+
+    return html;
+  }
+};
+
+// ─── TOOLBAR COMPONENT ──────────────────────────────────────
+
+var ToolbarComponent = {
+  /**
+   * @param {Object} config
+   *   - searchPlaceholder: string
+   *   - onSearchFn: string (global function name)
+   *   - filters: [{key, label, options: [{value, label}]}]
+   *   - actions: [{label, icon, class, onClickFn}]
+   */
+  render: function(config) {
+    var html = '<div class="toolbar">';
+    html += '<div class="toolbar-left">';
+
+    // Search
+    if (config.searchPlaceholder) {
+      html += '<div class="search-box">' +
+        '<span class="material-icons-round">search</span>' +
+        '<input type="text" class="form-control" placeholder="' + config.searchPlaceholder + '" ' +
+        'oninput="' + config.onSearchFn + '(this.value)" id="searchInput">' +
+        '</div>';
+    }
+
+    // Filters
+    if (config.filters) {
+      config.filters.forEach(function(f) {
+        html += '<select class="form-control" style="width:auto;min-width:140px;" onchange="' + f.onChangeFn + '(this.value)" id="filter_' + f.key + '">';
+        html += '<option value="">' + f.label + '</option>';
+        f.options.forEach(function(opt) {
+          html += '<option value="' + opt.value + '">' + _esc(opt.label) + '</option>';
+        });
+        html += '</select>';
+      });
+    }
+
+    html += '</div>';
+    html += '<div class="toolbar-right">';
+
+    // Actions
+    if (config.actions) {
+      config.actions.forEach(function(act) {
+        html += '<button class="btn ' + (act.class || 'btn-primary') + '" onclick="' + act.onClickFn + '()">';
+        if (act.icon) html += '<span class="material-icons-round">' + act.icon + '</span>';
+        html += act.label + '</button>';
+      });
+    }
+
+    html += '</div></div>';
+    return html;
+  }
+};
+
+// ─── STAT CARD COMPONENT ────────────────────────────────────
+
+var StatCardComponent = {
+  /**
+   * @param {Array} stats - [{label, value, icon, color, change}]
+   */
+  render: function(stats) {
+    var html = '<div class="stat-grid">';
+    stats.forEach(function(s) {
+      html += '<div class="stat-card">';
+      html += '<div class="stat-icon ' + (s.color || 'blue') + '">';
+      html += '<span class="material-icons-round">' + (s.icon || 'info') + '</span>';
+      html += '</div>';
+      html += '<div class="stat-info">';
+      html += '<div class="stat-label">' + _esc(s.label) + '</div>';
+      html += '<div class="stat-value">' + (s.value || 0) + '</div>';
+      if (s.change) {
+        html += '<div class="stat-change ' + (s.changeDir || 'up') + '">' + s.change + '</div>';
+      }
+      html += '</div></div>';
+    });
+    html += '</div>';
+    return html;
+  }
+};
+
+// ─── FORM BUILDER ───────────────────────────────────────────
+
+var FormBuilder = {
+  /**
+   * @param {Array} fields - [{name, label, type, required, options, placeholder, value, hint, colspan}]
+   * @param {Object} data - existing data for edit mode
+   */
+  render: function(fields, data) {
+    data = data || {};
+    var html = '<div class="form-row">';
+    var colCount = 0;
+
+    fields.forEach(function(f, idx) {
+      var val = data[f.name] !== undefined ? data[f.name] : (f.value || '');
+      var required = f.required ? ' required' : '';
+      var requiredMark = f.required ? '<span class="required">*</span>' : '';
+      var colspan = f.colspan || 1;
+
+      // Handle date values
+      if (f.type === 'date' && val && typeof val === 'string' && val.indexOf('T') > -1) {
+        val = val.split('T')[0];
+      }
+
+      var fieldHtml = '<div class="form-group" style="grid-column: span ' + colspan + ';">';
+      fieldHtml += '<label class="form-label">' + _esc(f.label) + requiredMark + '</label>';
+
+      switch(f.type) {
+        case 'select':
+          fieldHtml += '<select class="form-control" name="' + f.name + '" id="field_' + f.name + '"' + required + '>';
+          fieldHtml += '<option value="">-- Chọn --</option>';
+          (f.options || []).forEach(function(opt) {
+            var optVal = typeof opt === 'object' ? opt.value : opt;
+            var optLabel = typeof opt === 'object' ? opt.label : opt;
+            var selected = (optVal == val) ? ' selected' : '';
+            fieldHtml += '<option value="' + optVal + '"' + selected + '>' + _esc(optLabel) + '</option>';
+          });
+          fieldHtml += '</select>';
+          break;
+
+        case 'textarea':
+          fieldHtml += '<textarea class="form-control" name="' + f.name + '" id="field_' + f.name + '"' +
+            ' placeholder="' + (f.placeholder || '') + '"' + required + '>' + _esc(val) + '</textarea>';
+          break;
+
+        case 'number':
+          fieldHtml += '<input type="number" class="form-control" name="' + f.name + '" id="field_' + f.name + '"' +
+            ' value="' + val + '" placeholder="' + (f.placeholder || '') + '"' +
+            (f.min !== undefined ? ' min="' + f.min + '"' : '') +
+            (f.max !== undefined ? ' max="' + f.max + '"' : '') +
+            required + '>';
+          break;
+
+        case 'date':
+          fieldHtml += '<input type="date" class="form-control" name="' + f.name + '" id="field_' + f.name + '"' +
+            ' value="' + val + '"' + required + '>';
+          break;
+
+        case 'email':
+          fieldHtml += '<input type="email" class="form-control" name="' + f.name + '" id="field_' + f.name + '"' +
+            ' value="' + _esc(val) + '" placeholder="' + (f.placeholder || '') + '"' + required + '>';
+          break;
+
+        case 'hidden':
+          fieldHtml = '<input type="hidden" name="' + f.name + '" id="field_' + f.name + '" value="' + _esc(val) + '">';
+          return; // skip wrapper
+
+        default: // text
+          fieldHtml += '<input type="text" class="form-control" name="' + f.name + '" id="field_' + f.name + '"' +
+            ' value="' + _esc(val) + '" placeholder="' + (f.placeholder || '') + '"' + required +
+            (f.disabled ? ' disabled' : '') + '>';
+      }
+
+      if (f.hint) {
+        fieldHtml += '<div class="form-hint">' + f.hint + '</div>';
+      }
+
+      fieldHtml += '</div>';
+      html += fieldHtml;
+    });
+
+    html += '</div>';
+    return html;
+  },
+
+  /**
+   * Collect form data from rendered fields
+   * @param {Array} fields - same array used in render
+   */
+  getData: function(fields) {
+    var data = {};
+    fields.forEach(function(f) {
+      var el = _el('field_' + f.name);
+      if (!el) return;
+      var val = el.value;
+      if (f.type === 'number') val = val ? parseFloat(val) : 0;
+      data[f.name] = val;
+    });
+    return data;
+  },
+
+  /**
+   * Validate required fields
+   * @returns {Array} error messages
+   */
+  validate: function(fields) {
+    var errors = [];
+    fields.forEach(function(f) {
+      if (!f.required) return;
+      var el = _el('field_' + f.name);
+      if (!el) return;
+      if (!el.value || el.value.trim() === '') {
+        errors.push(f.label + ' là bắt buộc');
+        el.classList.add('error');
+      } else {
+        el.classList.remove('error');
+      }
+    });
+    return errors;
+  }
+};
+
+// ─── LOADING OVERLAY COMPONENT ──────────────────────────────
+
+var LoadingOverlay = {
+  show: function(container, message) {
+    var html = '<div class="loading-overlay" style="display:flex;align-items:center;justify-content:center;padding:40px;flex-direction:column;gap:12px;">' +
+      '<div class="spinner" style="width:32px;height:32px;border:3px solid var(--gray-200);border-top-color:var(--primary-500);border-radius:50%;animation:spin 0.8s linear infinite;"></div>' +
+      '<p style="color:var(--gray-500);font-size:13px;">' + (message || 'Đang tải...') + '</p>' +
+      '</div>';
+    if (typeof container === 'string') container = _el(container);
+    if (container) container.innerHTML = html;
+  }
+};
+</script>

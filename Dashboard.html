@@ -1,0 +1,276 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Dashboard Page
+ *  File: Page_Dashboard.html
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+var PageDashboard = (function() {
+
+  function render(container) {
+    container.innerHTML =
+      '<div class="page-header">' +
+        '<div>' +
+          '<h1 class="page-title">Dashboard</h1>' +
+          '<p class="page-subtitle">Tổng quan hoạt động Trung tâm SKILLUP</p>' +
+        '</div>' +
+        '<div class="page-header-actions">' +
+          '<button class="btn btn-ghost btn-sm" onclick="PageDashboard.refresh()">' +
+            '<span class="material-icons-round">refresh</span> Làm mới' +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="dashStats">' + _renderSkeletonStats() + '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;margin-bottom:16px;">' +
+        '<div class="card" id="revenueChartCard">' +
+          '<div class="card-header"><span class="card-title">Doanh thu 6 tháng gần nhất</span></div>' +
+          '<div class="card-body" id="revenueChartBody" style="min-height:220px;">' +
+            '<div class="skeleton skeleton-card" style="height:200px;"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card" id="subjectChartCard">' +
+          '<div class="card-header"><span class="card-title">Học viên theo môn học</span></div>' +
+          '<div class="card-body" id="subjectChartBody" style="min-height:220px;">' +
+            '<div class="skeleton skeleton-card" style="height:200px;"></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;">' +
+        '<div class="card" id="todaySessionsCard">' +
+          '<div class="card-header">' +
+            '<span class="card-title">Lịch học hôm nay</span>' +
+            '<span class="badge badge-info" id="todayDate">' + _todayStr() + '</span>' +
+          '</div>' +
+          '<div class="card-body" id="todaySessionsBody" style="max-height:320px;overflow-y:auto;">' +
+            '<div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card" id="recentActivityCard">' +
+          '<div class="card-header">' +
+            '<span class="card-title">Hoạt động gần đây</span>' +
+            '<a onclick="App.navigate(\'activity-log\')" class="text-sm" style="cursor:pointer;">Xem tất cả →</a>' +
+          '</div>' +
+          '<div class="card-body" id="recentActivityBody" style="max-height:320px;overflow-y:auto;">' +
+            '<div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div><div class="skeleton skeleton-text"></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    _loadStats();
+    _loadRevenueChart();
+    _loadSubjectChart();
+    _loadTodaySessions();
+    _loadRecentActivities();
+  }
+
+  // ── Load KPI Stats ──────────────────────────────────────────
+
+  function _loadStats() {
+    API.call('dashboard.getStats').then(function(res) {
+      if (!res.success) return;
+      var d = res.data;
+
+      var revenueDisplay = d.revenueThisMonth >= 1000000
+        ? (d.revenueThisMonth / 1000000).toFixed(1) + 'tr'
+        : _formatCurrency(d.revenueThisMonth).replace(' ₫', '');
+
+      var changeHtml = '';
+      if (d.revenueChange !== 0) {
+        var dir = d.revenueChange > 0 ? 'up' : 'down';
+        var arrow = d.revenueChange > 0 ? '↑' : '↓';
+        changeHtml = arrow + ' ' + Math.abs(d.revenueChange) + '% so với tháng trước';
+      }
+
+      _el('dashStats').innerHTML = StatCardComponent.render([
+        { label: 'Học viên',         value: d.activeStudents,       icon: 'people',          color: 'blue',   change: '+' + d.newStudentsThisMonth + ' tháng này', changeDir: 'up' },
+        { label: 'Giáo viên',        value: d.totalTeachers,        icon: 'school',          color: 'teal' },
+        { label: 'Lớp đang dạy',     value: d.activeClasses,        icon: 'class',           color: 'purple', change: d.upcomingClasses + ' sắp mở', changeDir: 'up' },
+        { label: 'Doanh thu tháng',  value: revenueDisplay,         icon: 'payments',        color: 'amber',  change: changeHtml, changeDir: d.revenueChange >= 0 ? 'up' : 'down' },
+        { label: 'Đăng ký chờ duyệt',value: d.pendingRegistrations, icon: 'pending_actions', color: 'rose' },
+        { label: 'Công nợ',          value: d.pendingFees,          icon: 'account_balance', color: 'amber' }
+      ]);
+    });
+  }
+
+  // ── Revenue Chart (Pure CSS bar chart) ──────────────────────
+
+  function _loadRevenueChart() {
+    API.call('dashboard.getRevenueChart').then(function(res) {
+      if (!res.success) return;
+      var d = res.data;
+
+      var maxVal = Math.max.apply(null, d.data) || 1;
+      var html = '<div style="display:flex;align-items:flex-end;justify-content:space-between;height:180px;gap:8px;padding-top:10px;">';
+
+      d.labels.forEach(function(label, i) {
+        var val = d.data[i];
+        var height = Math.max(4, (val / maxVal) * 160);
+        var displayVal = val >= 1000000 ? (val / 1000000).toFixed(1) + 'tr' : (val >= 1000 ? (val / 1000).toFixed(0) + 'k' : val);
+
+        html += '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">';
+        html += '<span style="font-size:11px;color:var(--gray-500);font-weight:600;">' + displayVal + '</span>';
+        html += '<div style="width:100%;max-width:48px;height:' + height + 'px;background:linear-gradient(180deg,var(--primary-400),var(--primary-600));border-radius:6px 6px 2px 2px;transition:all 0.5s ease;cursor:pointer;" ';
+        html += 'title="' + _esc(label) + ': ' + _formatCurrency(val) + '" ';
+        html += 'onmouseenter="this.style.opacity=0.8" onmouseleave="this.style.opacity=1">';
+        html += '</div>';
+        html += '<span style="font-size:10px;color:var(--gray-400);white-space:nowrap;">' + _esc(label) + '</span>';
+        html += '</div>';
+      });
+
+      html += '</div>';
+      _el('revenueChartBody').innerHTML = html;
+    });
+  }
+
+  // ── Subject Chart (Horizontal bars) ─────────────────────────
+
+  function _loadSubjectChart() {
+    API.call('dashboard.getStudentsBySubject').then(function(res) {
+      if (!res.success) return;
+      var d = res.data;
+
+      if (d.labels.length === 0) {
+        _el('subjectChartBody').innerHTML = '<div class="empty-state" style="padding:20px;"><p class="text-muted">Chưa có dữ liệu</p></div>';
+        return;
+      }
+
+      var maxVal = Math.max.apply(null, d.data) || 1;
+      var html = '<div style="display:flex;flex-direction:column;gap:10px;">';
+
+      d.labels.forEach(function(label, i) {
+        var val = d.data[i];
+        var pct = Math.max(3, (val / maxVal) * 100);
+        var color = d.colors[i] || '#6366F1';
+
+        html += '<div style="display:flex;align-items:center;gap:10px;">';
+        html += '<span style="font-size:12px;color:var(--gray-600);width:120px;text-align:right;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + _esc(label) + '</span>';
+        html += '<div style="flex:1;background:var(--gray-100);border-radius:4px;height:22px;overflow:hidden;">';
+        html += '<div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:4px;transition:width 0.6s ease;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;">';
+        if (val > 0) html += '<span style="font-size:11px;color:#fff;font-weight:700;">' + val + '</span>';
+        html += '</div></div>';
+        html += '</div>';
+      });
+
+      html += '</div>';
+      _el('subjectChartBody').innerHTML = html;
+    });
+  }
+
+  // ── Today Sessions ──────────────────────────────────────────
+
+  function _loadTodaySessions() {
+    API.call('dashboard.getTodaySessions').then(function(res) {
+      if (!res.success) return;
+      var sessions = res.data;
+
+      if (sessions.length === 0) {
+        _el('todaySessionsBody').innerHTML =
+          '<div class="empty-state" style="padding:16px;">' +
+          '<span class="material-icons-round" style="font-size:40px;">event_available</span>' +
+          '<p>Hôm nay không có lịch học</p></div>';
+        return;
+      }
+
+      var html = '<div style="display:flex;flex-direction:column;gap:8px;">';
+      sessions.forEach(function(s) {
+        html += '<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--gray-50);border-radius:var(--radius-md);border-left:3px solid var(--primary-500);">';
+        html += '<div style="flex-shrink:0;text-align:center;min-width:56px;">';
+        html += '<div style="font-size:14px;font-weight:700;color:var(--primary-600);">' + _esc(s.startTime) + '</div>';
+        html += '<div style="font-size:11px;color:var(--gray-400);">' + _esc(s.endTime) + '</div>';
+        html += '</div>';
+        html += '<div style="flex:1;min-width:0;">';
+        html += '<div style="font-weight:600;font-size:13px;color:var(--gray-800);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + _esc(s.className) + '</div>';
+        html += '<div style="font-size:12px;color:var(--gray-500);">' + _esc(s.teacherName) + (s.roomName ? ' • ' + _esc(s.roomName) : '') + '</div>';
+        html += '</div>';
+        html += _badgeStatusLabel(s.status);
+        html += '</div>';
+      });
+      html += '</div>';
+
+      _el('todaySessionsBody').innerHTML = html;
+    });
+  }
+
+  // ── Recent Activities ───────────────────────────────────────
+
+  function _loadRecentActivities() {
+    API.call('dashboard.getRecentActivities').then(function(res) {
+      if (!res.success) return;
+      var activities = res.data;
+
+      if (activities.length === 0) {
+        _el('recentActivityBody').innerHTML = '<div class="empty-state" style="padding:16px;"><p>Chưa có hoạt động nào</p></div>';
+        return;
+      }
+
+      var actionIcons = {
+        'CREATE': 'add_circle', 'UPDATE': 'edit', 'DELETE': 'delete',
+        'LOGIN': 'login', 'LOGOUT': 'logout', 'EXPORT': 'download',
+        'BACKUP': 'cloud_upload', 'RESTORE': 'cloud_download',
+        'APPROVE': 'check_circle', 'REJECT': 'cancel'
+      };
+      var actionColors = {
+        'CREATE': 'var(--success)', 'UPDATE': 'var(--info)', 'DELETE': 'var(--error)',
+        'LOGIN': 'var(--primary-500)', 'APPROVE': 'var(--success)', 'REJECT': 'var(--error)'
+      };
+
+      var html = '<div style="display:flex;flex-direction:column;gap:2px;">';
+      activities.forEach(function(a) {
+        var icon = actionIcons[a.action] || 'info';
+        var color = actionColors[a.action] || 'var(--gray-400)';
+        var timeStr = a.timestamp ? _formatDateTime(a.timestamp) : '';
+        var userName = a.user ? a.user.split('@')[0] : 'system';
+
+        html += '<div style="display:flex;align-items:flex-start;gap:10px;padding:8px 4px;border-bottom:1px solid var(--gray-50);">';
+        html += '<span class="material-icons-round" style="font-size:18px;color:' + color + ';margin-top:2px;flex-shrink:0;">' + icon + '</span>';
+        html += '<div style="flex:1;min-width:0;">';
+        html += '<div style="font-size:12px;color:var(--gray-700);">';
+        html += '<strong>' + _esc(userName) + '</strong> ';
+        html += '<span style="color:var(--gray-500);">' + _esc(a.action) + '</span> ';
+        html += '<span>' + _esc(a.module) + '</span>';
+        if (a.target_id) html += ' <span class="text-muted">#' + _esc(a.target_id) + '</span>';
+        html += '</div>';
+        if (a.details) {
+          var detailStr = a.details.length > 80 ? a.details.substring(0, 80) + '...' : a.details;
+          html += '<div style="font-size:11px;color:var(--gray-400);margin-top:2px;">' + _esc(detailStr) + '</div>';
+        }
+        html += '<div style="font-size:10px;color:var(--gray-400);margin-top:2px;">' + _esc(timeStr) + '</div>';
+        html += '</div></div>';
+      });
+      html += '</div>';
+
+      _el('recentActivityBody').innerHTML = html;
+    });
+  }
+
+  // ── Skeleton Stats ──────────────────────────────────────────
+
+  function _renderSkeletonStats() {
+    var html = '<div class="stat-grid">';
+    for (var i = 0; i < 6; i++) {
+      html += '<div class="stat-card"><div class="skeleton" style="width:48px;height:48px;border-radius:12px;"></div><div style="flex:1;"><div class="skeleton skeleton-text" style="width:60%;"></div><div class="skeleton" style="width:40%;height:24px;margin-top:4px;"></div></div></div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function _todayStr() {
+    var d = new Date();
+    var days = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    return days[d.getDay()] + ', ' + ('0'+d.getDate()).slice(-2) + '/' + ('0'+(d.getMonth()+1)).slice(-2) + '/' + d.getFullYear();
+  }
+
+  function refresh() {
+    var container = _el('pageContent');
+    render(container);
+    Toast.show('Đã làm mới Dashboard.', 'info');
+  }
+
+  return {
+    render:  render,
+    refresh: refresh
+  };
+
+})();
+</script>

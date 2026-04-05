@@ -1,0 +1,515 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Settings Page
+ *  File: Page_Settings.html
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+var PageSettings = (function() {
+
+  var _configs = {};
+  var _activeTab = 'center';
+
+  function render(container) {
+    container.innerHTML =
+      '<div class="page-header">' +
+        '<div><h1 class="page-title">Cài đặt hệ thống</h1><p class="page-subtitle">Quản lý thông tin và cấu hình Trung tâm SKILLUP</p></div>' +
+      '</div>' +
+      '<div class="tabs" id="settingsTabs">' +
+        '<div class="tab-item active" data-tab="center" onclick="PageSettings.switchTab(\'center\')">Thông tin TT</div>' +
+        '<div class="tab-item" data-tab="academic" onclick="PageSettings.switchTab(\'academic\')">Học vụ</div>' +
+        '<div class="tab-item" data-tab="receipt" onclick="PageSettings.switchTab(\'receipt\')">Biên lai & ĐK</div>' +
+        '<div class="tab-item" data-tab="makeup" onclick="PageSettings.switchTab(\'makeup\')">Học bù</div>' +
+        '<div class="tab-item" data-tab="backup" onclick="PageSettings.switchTab(\'backup\')">Backup</div>' +
+        '<div class="tab-item" data-tab="users" onclick="PageSettings.switchTab(\'users\')">Tài khoản</div>' +
+      '</div>' +
+      '<div class="card"><div class="card-body" id="settingsContent">' +
+        '<div class="skeleton skeleton-card" style="height:300px;"></div>' +
+      '</div></div>';
+
+    _loadConfigs();
+  }
+
+  function _loadConfigs() {
+    API.call('settings.getCenterInfo').then(function(res) {
+      if (res.success) {
+        _configs = res.data;
+        _renderTab(_activeTab);
+      }
+    });
+  }
+
+  function switchTab(tab) {
+    _activeTab = tab;
+    document.querySelectorAll('#settingsTabs .tab-item').forEach(function(el) {
+      el.classList.toggle('active', el.dataset.tab === tab);
+    });
+    if (tab === 'users') {
+      _renderUsersTab();
+    } else {
+      _renderTab(tab);
+    }
+  }
+
+  function _renderTab(tab) {
+    var c = _configs;
+    var html = '';
+
+    switch(tab) {
+      case 'center':
+        html = _renderCenterTab(c);
+        break;
+      case 'academic':
+        html = _renderAcademicTab(c);
+        break;
+      case 'receipt':
+        html = _renderReceiptTab(c);
+        break;
+      case 'makeup':
+        html = _renderMakeupTab(c);
+        break;
+      case 'backup':
+        html = _renderBackupTab(c);
+        break;
+    }
+
+    _el('settingsContent').innerHTML = html;
+  }
+
+  // ── Center Info Tab ─────────────────────────────────────────
+
+  function _renderCenterTab(c) {
+    return '<h3 style="margin-bottom:16px;color:var(--gray-800);">Thông tin Trung tâm</h3>' +
+      '<div class="form-row">' +
+        _field('CENTER_NAME', 'Tên Trung tâm', c.CENTER_NAME, 'text', true) +
+        _field('CENTER_PHONE', 'Số điện thoại', c.CENTER_PHONE) +
+      '</div>' +
+      '<div class="form-row">' +
+        _field('CENTER_EMAIL', 'Email', c.CENTER_EMAIL, 'email') +
+        _field('CENTER_TAX_ID', 'Mã số thuế', c.CENTER_TAX_ID) +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label">Địa chỉ</label>' +
+        '<input type="text" class="form-control" id="set_CENTER_ADDRESS" value="' + _esc(c.CENTER_ADDRESS || '') + '">' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label">Slogan</label>' +
+        '<input type="text" class="form-control" id="set_CENTER_SLOGAN" value="' + _esc(c.CENTER_SLOGAN || '') + '">' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label">URL Logo (link ảnh)</label>' +
+        '<input type="text" class="form-control" id="set_CENTER_LOGO_URL" value="' + _esc(c.CENTER_LOGO_URL || '') + '" placeholder="https://...">' +
+        '<div class="form-hint">Dán link ảnh logo từ Google Drive hoặc URL bất kỳ</div>' +
+        (c.CENTER_LOGO_URL ? '<div style="margin-top:8px;"><img src="' + _esc(c.CENTER_LOGO_URL) + '" style="max-height:60px;border-radius:8px;border:1px solid var(--gray-200);" onerror="this.style.display=\'none\'"></div>' : '') +
+      '</div>' +
+      '<div class="form-actions">' +
+        '<button class="btn btn-primary" onclick="PageSettings.saveCenterInfo()">' +
+          '<span class="material-icons-round">save</span> Lưu thông tin' +
+        '</button>' +
+      '</div>';
+  }
+
+  function saveCenterInfo() {
+    var data = {
+      CENTER_NAME:     _el('set_CENTER_NAME').value,
+      CENTER_PHONE:    _el('set_CENTER_PHONE').value,
+      CENTER_EMAIL:    _el('set_CENTER_EMAIL').value,
+      CENTER_TAX_ID:   _el('set_CENTER_TAX_ID').value,
+      CENTER_ADDRESS:  _el('set_CENTER_ADDRESS').value,
+      CENTER_SLOGAN:   _el('set_CENTER_SLOGAN').value,
+      CENTER_LOGO_URL: _el('set_CENTER_LOGO_URL').value
+    };
+
+    if (!data.CENTER_NAME.trim()) {
+      Toast.show('Tên Trung tâm không được để trống!', 'error');
+      return;
+    }
+
+    _saveSettings('settings.updateCenterInfo', data, 'Đã lưu thông tin Trung tâm!');
+  }
+
+  // ── Academic Tab ────────────────────────────────────────────
+
+  function _renderAcademicTab(c) {
+    return '<h3 style="margin-bottom:16px;color:var(--gray-800);">Cài đặt Học vụ</h3>' +
+      '<div class="form-row">' +
+        _field('CURRENT_YEAR', 'Năm học', c.CURRENT_YEAR, 'text', false, '2025-2026') +
+        _select('CURRENT_TERM', 'Học kỳ', c.CURRENT_TERM, [
+          {value:'HK1',label:'Học kỳ 1'},{value:'HK2',label:'Học kỳ 2'},{value:'HE',label:'Hè'}
+        ]) +
+      '</div>' +
+      '<div class="form-row">' +
+        _field('SESSION_DURATION', 'Thời lượng ca (phút)', c.SESSION_DURATION, 'number') +
+        _select('CURRENCY', 'Đơn vị tiền', c.CURRENCY, [
+          {value:'VND',label:'VND - Việt Nam Đồng'},{value:'USD',label:'USD - US Dollar'}
+        ]) +
+      '</div>' +
+      '<div class="form-row">' +
+        _select('TIMEZONE', 'Múi giờ', c.TIMEZONE, [
+          {value:'Asia/Ho_Chi_Minh',label:'Asia/Ho_Chi_Minh (UTC+7)'}
+        ]) +
+      '</div>' +
+      '<div class="form-actions">' +
+        '<button class="btn btn-primary" onclick="PageSettings.saveAcademicSettings()">' +
+          '<span class="material-icons-round">save</span> Lưu cài đặt' +
+        '</button>' +
+      '</div>';
+  }
+
+  function saveAcademicSettings() {
+    var data = {
+      CURRENT_YEAR:    _el('set_CURRENT_YEAR').value,
+      CURRENT_TERM:    _el('set_CURRENT_TERM').value,
+      SESSION_DURATION:_el('set_SESSION_DURATION').value,
+      CURRENCY:        _el('set_CURRENCY').value,
+      TIMEZONE:        _el('set_TIMEZONE').value
+    };
+    _saveSettings('settings.updateAcademicSettings', data, 'Đã lưu cài đặt học vụ!');
+  }
+
+  // ── Receipt Tab ─────────────────────────────────────────────
+
+  function _renderReceiptTab(c) {
+    return '<h3 style="margin-bottom:16px;color:var(--gray-800);">Cài đặt Biên lai & Đăng ký</h3>' +
+      '<div class="form-row">' +
+        _field('RECEIPT_PREFIX', 'Tiền tố mã Biên lai', c.RECEIPT_PREFIX, 'text', false, 'SKILLUP') +
+        _field('REGISTRATION_PREFIX', 'Tiền tố mã Phiếu ĐK', c.REGISTRATION_PREFIX, 'text', false, 'REG') +
+      '</div>' +
+      '<div class="alert alert-info"><span class="material-icons-round">info</span>' +
+        'Mã biên lai sẽ có dạng: <strong>' + _esc(c.RECEIPT_PREFIX || 'SKILLUP') + '-2026-001001</strong>. ' +
+        'Mã phiếu ĐK: <strong>' + _esc(c.REGISTRATION_PREFIX || 'REG') + '-2026-001001</strong>' +
+      '</div>' +
+      '<div class="form-row">' +
+        _select('REGISTRATION_AUTO_APPROVE', 'Tự động duyệt Phiếu ĐK', c.REGISTRATION_AUTO_APPROVE, [
+          {value:'FALSE',label:'Không — Cần duyệt thủ công'},{value:'TRUE',label:'Có — Tự động duyệt'}
+        ]) +
+      '</div>' +
+      '<div class="form-actions">' +
+        '<button class="btn btn-primary" onclick="PageSettings.saveReceiptSettings()">' +
+          '<span class="material-icons-round">save</span> Lưu cài đặt' +
+        '</button>' +
+      '</div>';
+  }
+
+  function saveReceiptSettings() {
+    var data = {
+      RECEIPT_PREFIX:             _el('set_RECEIPT_PREFIX').value,
+      REGISTRATION_PREFIX:       _el('set_REGISTRATION_PREFIX').value,
+      REGISTRATION_AUTO_APPROVE: _el('set_REGISTRATION_AUTO_APPROVE').value
+    };
+    _saveSettings('settings.updateReceiptSettings', data, 'Đã lưu cài đặt!');
+  }
+
+  // ── Makeup Tab ──────────────────────────────────────────────
+
+  function _renderMakeupTab(c) {
+    return '<h3 style="margin-bottom:16px;color:var(--gray-800);">Cài đặt Học bù</h3>' +
+      '<div class="alert alert-info"><span class="material-icons-round">info</span>' +
+        'Cấu hình quy tắc học bù cho học viên nghỉ có phép.' +
+      '</div>' +
+      '<div class="form-row">' +
+        _field('MAKEUP_EXPIRE_DAYS', 'Hạn sử dụng buổi bù (ngày)', c.MAKEUP_EXPIRE_DAYS, 'number') +
+        _field('MAKEUP_MAX_PER_ENROLLMENT', 'Tối đa buổi bù / đăng ký', c.MAKEUP_MAX_PER_ENROLLMENT, 'number') +
+      '</div>' +
+      '<div class="form-row">' +
+        _select('MAKEUP_ALLOW_OTHER_CLASS', 'Cho phép bù lớp khác cùng môn', c.MAKEUP_ALLOW_OTHER_CLASS, [
+          {value:'TRUE',label:'Có'},{value:'FALSE',label:'Không'}
+        ]) +
+        _select('MAKEUP_ALLOW_SPECIAL', 'Cho phép tạo buổi bù đặc biệt', c.MAKEUP_ALLOW_SPECIAL, [
+          {value:'TRUE',label:'Có'},{value:'FALSE',label:'Không'}
+        ]) +
+      '</div>' +
+      '<div class="form-row">' +
+        _select('MAKEUP_AUTO_CREATE_CREDIT', 'Tự tạo tín chỉ bù khi nghỉ phép', c.MAKEUP_AUTO_CREATE_CREDIT, [
+          {value:'TRUE',label:'Có — Tự động'},{value:'FALSE',label:'Không — Tạo thủ công'}
+        ]) +
+      '</div>' +
+      '<div class="form-actions">' +
+        '<button class="btn btn-primary" onclick="PageSettings.saveMakeupSettings()">' +
+          '<span class="material-icons-round">save</span> Lưu cài đặt' +
+        '</button>' +
+      '</div>';
+  }
+
+  function saveMakeupSettings() {
+    var data = {
+      MAKEUP_EXPIRE_DAYS:          _el('set_MAKEUP_EXPIRE_DAYS').value,
+      MAKEUP_MAX_PER_ENROLLMENT:   _el('set_MAKEUP_MAX_PER_ENROLLMENT').value,
+      MAKEUP_ALLOW_OTHER_CLASS:    _el('set_MAKEUP_ALLOW_OTHER_CLASS').value,
+      MAKEUP_ALLOW_SPECIAL:        _el('set_MAKEUP_ALLOW_SPECIAL').value,
+      MAKEUP_AUTO_CREATE_CREDIT:   _el('set_MAKEUP_AUTO_CREATE_CREDIT').value
+    };
+    _saveSettings('settings.updateMakeupSettings', data, 'Đã lưu cài đặt học bù!');
+  }
+
+  // ── Backup Tab ──────────────────────────────────────────────
+
+  function _renderBackupTab(c) {
+    return '<h3 style="margin-bottom:16px;color:var(--gray-800);">Cài đặt Backup</h3>' +
+      '<div class="form-row">' +
+        _select('AUTO_BACKUP', 'Backup tự động', c.AUTO_BACKUP, [
+          {value:'TRUE',label:'Bật'},{value:'FALSE',label:'Tắt'}
+        ]) +
+        _select('BACKUP_FREQUENCY', 'Tần suất', c.BACKUP_FREQUENCY, [
+          {value:'DAILY',label:'Hàng ngày'},{value:'WEEKLY',label:'Hàng tuần'},{value:'MONTHLY',label:'Hàng tháng'}
+        ]) +
+      '</div>' +
+      '<div class="alert alert-warning"><span class="material-icons-round">warning</span>' +
+        'Backup tự động sẽ tạo bản sao Spreadsheet vào thư mục "SKILLUP_Backups" trên Google Drive.' +
+      '</div>' +
+      '<div class="form-actions">' +
+        '<button class="btn btn-primary" onclick="PageSettings.saveBackupSettings()">' +
+          '<span class="material-icons-round">save</span> Lưu cài đặt' +
+        '</button>' +
+      '</div>';
+  }
+
+  function saveBackupSettings() {
+    var data = {
+      AUTO_BACKUP:      _el('set_AUTO_BACKUP').value,
+      BACKUP_FREQUENCY: _el('set_BACKUP_FREQUENCY').value
+    };
+    _saveSettings('settings.updateBackupSettings', data, 'Đã lưu cài đặt backup!');
+  }
+
+  // ── Users Tab ───────────────────────────────────────────────
+
+  function _renderUsersTab() {
+    _el('settingsContent').innerHTML =
+      '<h3 style="margin-bottom:16px;color:var(--gray-800);">Quản lý Tài khoản</h3>' +
+      '<div style="margin-bottom:16px;">' +
+        '<button class="btn btn-primary btn-sm" onclick="PageSettings.showAddUserModal()">' +
+          '<span class="material-icons-round">person_add</span> Thêm tài khoản' +
+        '</button>' +
+      '</div>' +
+      '<div id="usersTableContainer"><div class="skeleton skeleton-card" style="height:200px;"></div></div>';
+
+    API.call('settings.getUserList').then(function(res) {
+      if (!res.success) return;
+      var users = res.data.data || [];
+
+      _el('usersTableContainer').innerHTML = TableComponent.render({
+        columns: [
+          { key: 'email', label: 'Email', render: function(r) {
+            return '<div style="font-weight:600;">' + _esc(r.email) + '</div>';
+          }},
+          { key: 'name', label: 'Họ tên' },
+          { key: 'role', label: 'Vai trò', render: function(r) {
+            var roleColors = {'ADMIN':'badge-danger','MANAGER':'badge-purple','STAFF':'badge-info'};
+            return '<span class="badge ' + (roleColors[r.role]||'badge-gray') + '">' + _esc(_statusLabel(r.role)) + '</span>';
+          }},
+          { key: 'phone', label: 'SĐT' },
+          { key: 'status', label: 'Trạng thái', render: function(r) { return _badgeStatusLabel(r.status); }},
+          { key: 'actions', label: '', width: '100px', render: function(r) {
+            return '<div class="table-actions">' +
+              '<button class="btn-icon" onclick="PageSettings.editUser(\'' + r.id + '\')" title="Sửa"><span class="material-icons-round" style="font-size:18px;">edit</span></button>' +
+              '<button class="btn-icon" onclick="PageSettings.toggleUserStatus(\'' + r.id + '\', \'' + r.status + '\')" title="' + (r.status==='ACTIVE'?'Vô hiệu':'Kích hoạt') + '"><span class="material-icons-round" style="font-size:18px;color:' + (r.status==='ACTIVE'?'var(--error)':'var(--success)') + ';">' + (r.status==='ACTIVE'?'block':'check_circle') + '</span></button>' +
+            '</div>';
+          }}
+        ],
+        data: users,
+        total: users.length,
+        emptyMessage: 'Chưa có tài khoản nào',
+        emptyIcon: 'people'
+      });
+    });
+  }
+
+  function showAddUserModal() {
+    var body =
+      '<div class="form-row">' +
+        '<div class="form-group">' +
+          '<label class="form-label">Email Google <span class="required">*</span></label>' +
+          '<input type="email" class="form-control" id="newUserEmail" placeholder="user@gmail.com">' +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label">Họ tên <span class="required">*</span></label>' +
+          '<input type="text" class="form-control" id="newUserName" placeholder="Nguyễn Văn A">' +
+        '</div>' +
+      '</div>' +
+      '<div class="form-row">' +
+        '<div class="form-group">' +
+          '<label class="form-label">Vai trò</label>' +
+          '<select class="form-control" id="newUserRole">' +
+            '<option value="STAFF">Nhân viên</option>' +
+            '<option value="MANAGER">Quản lý</option>' +
+            '<option value="ADMIN">Quản trị viên</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label">Số điện thoại</label>' +
+          '<input type="text" class="form-control" id="newUserPhone" placeholder="0901234567">' +
+        '</div>' +
+      '</div>';
+
+    var footer =
+      '<button class="btn btn-ghost" onclick="App.closeModal()">Hủy</button>' +
+      '<button class="btn btn-primary" onclick="PageSettings.saveNewUser()">' +
+        '<span class="material-icons-round">save</span> Tạo tài khoản' +
+      '</button>';
+
+    App.showModal('Thêm tài khoản mới', body, footer);
+  }
+
+  function saveNewUser() {
+    var email = _el('newUserEmail').value.trim();
+    var name = _el('newUserName').value.trim();
+
+    if (!email || !name) {
+      Toast.show('Vui lòng nhập Email và Họ tên!', 'error');
+      return;
+    }
+
+    API.call('settings.createUser', {
+      email: email,
+      name:  name,
+      role:  _el('newUserRole').value,
+      phone: _el('newUserPhone').value.trim()
+    }).then(function(res) {
+      if (res.success) {
+        App.closeModal();
+        Toast.show('Đã tạo tài khoản thành công!', 'success');
+        _renderUsersTab();
+      }
+    });
+  }
+
+  function editUser(userId) {
+    API.call('settings.getUserList').then(function(res) {
+      if (!res.success) return;
+      var user = (res.data.data || []).find(function(u) { return u.id === userId; });
+      if (!user) return;
+
+      var body =
+        '<div class="form-row">' +
+          '<div class="form-group">' +
+            '<label class="form-label">Email</label>' +
+            '<input type="email" class="form-control" value="' + _esc(user.email) + '" disabled>' +
+          '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label">Họ tên <span class="required">*</span></label>' +
+            '<input type="text" class="form-control" id="editUserName" value="' + _esc(user.name) + '">' +
+          '</div>' +
+        '</div>' +
+        '<div class="form-row">' +
+          '<div class="form-group">' +
+            '<label class="form-label">Vai trò</label>' +
+            '<select class="form-control" id="editUserRole">' +
+              '<option value="STAFF"' + (user.role==='STAFF'?' selected':'') + '>Nhân viên</option>' +
+              '<option value="MANAGER"' + (user.role==='MANAGER'?' selected':'') + '>Quản lý</option>' +
+              '<option value="ADMIN"' + (user.role==='ADMIN'?' selected':'') + '>Quản trị viên</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label">Số điện thoại</label>' +
+            '<input type="text" class="form-control" id="editUserPhone" value="' + _esc(user.phone || '') + '">' +
+          '</div>' +
+        '</div>';
+
+      var footer =
+        '<button class="btn btn-ghost" onclick="App.closeModal()">Hủy</button>' +
+        '<button class="btn btn-primary" onclick="PageSettings.saveEditUser(\'' + userId + '\')">' +
+          '<span class="material-icons-round">save</span> Cập nhật' +
+        '</button>';
+
+      App.showModal('Chỉnh sửa tài khoản', body, footer);
+    });
+  }
+
+  function saveEditUser(userId) {
+    API.call('settings.updateUser', {
+      id:    userId,
+      name:  _el('editUserName').value.trim(),
+      role:  _el('editUserRole').value,
+      phone: _el('editUserPhone').value.trim()
+    }).then(function(res) {
+      if (res.success) {
+        App.closeModal();
+        Toast.show('Đã cập nhật tài khoản!', 'success');
+        _renderUsersTab();
+      }
+    });
+  }
+
+  function toggleUserStatus(userId, currentStatus) {
+    var newStatus = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    var actionText = newStatus === 'INACTIVE' ? 'vô hiệu hóa' : 'kích hoạt lại';
+
+    App.confirm('Bạn muốn ' + actionText + ' tài khoản này?').then(function(ok) {
+      if (!ok) return;
+      API.call('settings.updateUser', {
+        id: userId,
+        status: newStatus
+      }).then(function(res) {
+        if (res.success) {
+          Toast.show('Đã ' + actionText + ' tài khoản!', 'success');
+          _renderUsersTab();
+        }
+      });
+    });
+  }
+
+  // ── Helper: Save settings ───────────────────────────────────
+
+  function _saveSettings(endpoint, data, successMsg) {
+    API.call(endpoint, data).then(function(res) {
+      if (res.success) {
+        Toast.show(successMsg, 'success');
+        // Update local config cache
+        Object.keys(data).forEach(function(k) { _configs[k] = data[k]; });
+        // Update global app config
+        if (data.CENTER_NAME) {
+          AppState.config.centerName = data.CENTER_NAME;
+          _el('sidebarTitle').textContent = data.CENTER_NAME;
+          _el('headerCenterName').textContent = data.CENTER_NAME;
+        }
+      }
+    });
+  }
+
+  // ── Helper: Form field generators ───────────────────────────
+
+  function _field(key, label, value, type, required, placeholder) {
+    type = type || 'text';
+    var req = required ? '<span class="required">*</span>' : '';
+    return '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + req + '</label>' +
+      '<input type="' + type + '" class="form-control" id="set_' + key + '" value="' + _esc(value || '') + '"' +
+      (placeholder ? ' placeholder="' + _esc(placeholder) + '"' : '') + '>' +
+    '</div>';
+  }
+
+  function _select(key, label, value, options) {
+    var html = '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + '</label>' +
+      '<select class="form-control" id="set_' + key + '">';
+
+    options.forEach(function(opt) {
+      var sel = (opt.value == value) ? ' selected' : '';
+      html += '<option value="' + opt.value + '"' + sel + '>' + _esc(opt.label) + '</option>';
+    });
+
+    html += '</select></div>';
+    return html;
+  }
+
+  // ── PUBLIC API ──────────────────────────────────────────────
+
+  return {
+    render:               render,
+    switchTab:            switchTab,
+    saveCenterInfo:       saveCenterInfo,
+    saveAcademicSettings: saveAcademicSettings,
+    saveReceiptSettings:  saveReceiptSettings,
+    saveMakeupSettings:   saveMakeupSettings,
+    saveBackupSettings:   saveBackupSettings,
+    showAddUserModal:     showAddUserModal,
+    saveNewUser:          saveNewUser,
+    editUser:             editUser,
+    saveEditUser:         saveEditUser,
+    toggleUserStatus:     toggleUserStatus
+  };
+
+})();
+</script>

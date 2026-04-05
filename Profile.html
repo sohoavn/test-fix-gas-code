@@ -1,0 +1,122 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Profile Page
+ *  File: Page_Profile.html
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+var PageProfile = (function() {
+
+  function render(container) {
+    var u = AppState.user;
+    if (!u) {
+      container.innerHTML = '<div class="alert alert-danger">Chưa đăng nhập.</div>';
+      return;
+    }
+
+    var initial = (u.name || u.email || 'U').charAt(0).toUpperCase();
+    var roleLabels = {'ADMIN':'Quản trị viên','MANAGER':'Quản lý','STAFF':'Nhân viên'};
+    var roleColors = {'ADMIN':'badge-danger','MANAGER':'badge-purple','STAFF':'badge-info'};
+
+    container.innerHTML =
+      '<div class="page-header">' +
+        '<div><h1 class="page-title">Hồ sơ cá nhân</h1><p class="page-subtitle">Quản lý thông tin tài khoản của bạn</p></div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:300px 1fr;gap:24px;align-items:start;">' +
+
+        // Left: Profile card
+        '<div class="card">' +
+          '<div class="card-body" style="text-align:center;padding:32px 24px;">' +
+            '<div style="width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--primary-400),var(--primary-600));color:#fff;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:800;margin:0 auto 16px;">' + initial + '</div>' +
+            '<h3 style="font-size:18px;color:var(--gray-800);margin-bottom:4px;">' + _esc(u.name) + '</h3>' +
+            '<p style="font-size:13px;color:var(--gray-500);margin-bottom:12px;">' + _esc(u.email) + '</p>' +
+            '<span class="badge ' + (roleColors[u.role]||'badge-gray') + '" style="font-size:12px;padding:4px 14px;">' + (roleLabels[u.role]||u.role) + '</span>' +
+            '<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--gray-100);">' +
+              '<div style="display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--gray-400);">' +
+                '<span class="material-icons-round" style="font-size:16px;">phone</span> ' + _esc(u.phone || 'Chưa cập nhật') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        // Right: Edit form
+        '<div class="card">' +
+          '<div class="card-header"><span class="card-title">Chỉnh sửa thông tin</span></div>' +
+          '<div class="card-body">' +
+            '<div class="form-group">' +
+              '<label class="form-label">Email <span class="text-muted text-sm">(không thể thay đổi)</span></label>' +
+              '<input type="email" class="form-control" value="' + _esc(u.email) + '" disabled>' +
+            '</div>' +
+            '<div class="form-group">' +
+              '<label class="form-label">Vai trò <span class="text-muted text-sm">(liên hệ Admin để thay đổi)</span></label>' +
+              '<input type="text" class="form-control" value="' + (roleLabels[u.role]||u.role) + '" disabled>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<div class="form-group">' +
+                '<label class="form-label">Họ tên hiển thị <span class="required">*</span></label>' +
+                '<input type="text" class="form-control" id="profileName" value="' + _esc(u.name) + '">' +
+              '</div>' +
+              '<div class="form-group">' +
+                '<label class="form-label">Số điện thoại</label>' +
+                '<input type="text" class="form-control" id="profilePhone" value="' + _esc(u.phone || '') + '" placeholder="0901234567">' +
+              '</div>' +
+            '</div>' +
+            '<div class="form-actions">' +
+              '<button class="btn btn-primary" onclick="PageProfile.save()">' +
+                '<span class="material-icons-round">save</span> Lưu thay đổi' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function save() {
+    var name = _el('profileName').value.trim();
+    if (!name) {
+      Toast.show('Họ tên không được để trống!', 'error');
+      return;
+    }
+
+    var data = {
+      name:  name,
+      phone: _el('profilePhone').value.trim()
+    };
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (res.success) {
+          // Update global state
+          AppState.user.name = data.name;
+          AppState.user.phone = data.phone;
+
+          // Update UI
+          var initial = data.name.charAt(0).toUpperCase();
+          _el('userName').textContent = data.name;
+          _el('userAvatar').textContent = initial;
+          _el('headerAvatar').textContent = initial;
+          _el('dropdownName').textContent = data.name;
+          _el('popupName').textContent = data.name;
+
+          Toast.show('Đã cập nhật hồ sơ!', 'success');
+
+          // Re-render profile page
+          render(_el('pageContent'));
+        } else {
+          Toast.show(res.message || 'Có lỗi xảy ra', 'error');
+        }
+      })
+      .withFailureHandler(function(err) {
+        Toast.show('Lỗi: ' + err.message, 'error');
+      })
+      .authUpdateProfile(data);
+  }
+
+  return {
+    render: render,
+    save:   save
+  };
+
+})();
+</script>

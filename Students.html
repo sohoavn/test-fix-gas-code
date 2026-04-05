@@ -1,0 +1,384 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Students List Page
+ *  File: Page_Students.html
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+var PageStudents = (function() {
+
+  var _page = 1;
+  var _limit = 20;
+  var _search = '';
+  var _filterStatus = '';
+  var _filterGender = '';
+  var _searchTimer = null;
+
+  function render(container) {
+    container.innerHTML =
+      '<div class="page-header">' +
+        '<div><h1 class="page-title">Quản lý Học viên</h1><p class="page-subtitle">Danh sách và hồ sơ học viên Trung tâm SKILLUP</p></div>' +
+        '<div class="page-header-actions">' +
+          '<button class="btn btn-ghost btn-sm" onclick="PageStudents.showImport()">' +
+            '<span class="material-icons-round">upload_file</span> Import' +
+          '</button>' +
+          '<button class="btn btn-ghost btn-sm" onclick="PageStudents.exportData()">' +
+            '<span class="material-icons-round">download</span> Export' +
+          '</button>' +
+          '<button class="btn btn-primary" onclick="PageStudents.showForm()">' +
+            '<span class="material-icons-round">person_add</span> Thêm học viên' +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="studentStats"><div class="stat-grid">' +
+        '<div class="skeleton skeleton-card" style="height:72px;"></div>'.repeat(4) +
+      '</div></div>' +
+      ToolbarComponent.render({
+        searchPlaceholder: 'Tìm theo tên, mã HV, trường...',
+        onSearchFn: 'PageStudents.onSearch',
+        filters: [
+          { key: 'status', label: 'Trạng thái', onChangeFn: 'PageStudents.onFilterStatus', options: [
+            {value:'ACTIVE',label:'Đang học'},{value:'INACTIVE',label:'Ngưng'},{value:'GRADUATED',label:'Tốt nghiệp'},{value:'SUSPENDED',label:'Tạm ngưng'}
+          ]},
+          { key: 'gender', label: 'Giới tính', onChangeFn: 'PageStudents.onFilterGender', options: [
+            {value:'MALE',label:'Nam'},{value:'FEMALE',label:'Nữ'}
+          ]}
+        ]
+      }) +
+      '<div class="card"><div class="card-body p-0" id="studentTableContainer">' +
+        '<div class="skeleton skeleton-card" style="height:300px;margin:16px;"></div>' +
+      '</div></div>';
+
+    _loadStats();
+    _loadData();
+  }
+
+  // ── Load Stats ─────────────────────────────────────────────
+
+  function _loadStats() {
+    API.call('student.getStats').then(function(res) {
+      if (!res.success) return;
+      var d = res.data;
+      _el('studentStats').innerHTML = StatCardComponent.render([
+        { label: 'Tổng học viên',  value: d.total,    icon: 'people',      color: 'blue' },
+        { label: 'Đang học',       value: d.active,   icon: 'how_to_reg', color: 'green' },
+        { label: 'Nam',            value: d.male,     icon: 'boy',         color: 'purple' },
+        { label: 'Nữ',             value: d.female,   icon: 'girl',        color: 'rose' }
+      ]);
+    });
+  }
+
+  // ── Load Data ──────────────────────────────────────────────
+
+  function _loadData() {
+    API.call('student.getList', {
+      page:   _page,
+      limit:  _limit,
+      search: _search,
+      status: _filterStatus,
+      gender: _filterGender,
+      sortBy: 'full_name',
+      sortDir: 'asc'
+    }).then(function(res) {
+      if (!res.success) return;
+      _renderTable(res.data);
+    });
+  }
+
+  function _renderTable(result) {
+    _el('studentTableContainer').innerHTML = TableComponent.render({
+      columns: [
+        { key: 'id', label: 'Mã HV', width: '90px', render: function(r) {
+          return '<span class="text-muted text-sm">' + _esc(r.id) + '</span>';
+        }},
+        { key: 'full_name', label: 'Họ tên', render: function(r) {
+          var initial = (r.full_name || 'S').charAt(0).toUpperCase();
+          var genderIcon = r.gender === 'MALE' ? '♂' : r.gender === 'FEMALE' ? '♀' : '';
+          var genderColor = r.gender === 'MALE' ? 'var(--info)' : 'var(--error)';
+          return '<div style="display:flex;align-items:center;gap:10px;">' +
+            '<div style="width:34px;height:34px;border-radius:50%;background:var(--primary-100);color:var(--primary-600);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;">' + initial + '</div>' +
+            '<div>' +
+              '<div style="font-weight:600;cursor:pointer;color:var(--gray-800);" onclick="PageStudents.viewDetail(\'' + r.id + '\')">' + _esc(r.full_name) + ' <span style="color:' + genderColor + ';font-size:12px;">' + genderIcon + '</span></div>' +
+              '<div class="text-muted text-xs">' + (r.nickname ? _esc(r.nickname) + ' • ' : '') + (r.age ? r.age + ' tuổi' : '') + '</div>' +
+            '</div>' +
+          '</div>';
+        }},
+        { key: 'school', label: 'Trường / Lớp', render: function(r) {
+          return '<div class="text-sm">' + _esc(r.school || '—') + '</div>' +
+                 '<div class="text-xs text-muted">' + _esc(r.grade || '') + '</div>';
+        }},
+        { key: 'parent_name', label: 'Phụ huynh', render: function(r) {
+          if (!r.parent_name) return '<span class="text-muted text-sm">Chưa liên kết</span>';
+          return '<div class="text-sm">' + _esc(r.parent_name) + '</div>' +
+                 '<div class="text-xs text-muted">' + _esc(r.parent_phone || '') + '</div>';
+        }},
+        { key: 'active_enrollments', label: 'Lớp', width: '60px', align: 'center', render: function(r) {
+          return r.active_enrollments > 0
+            ? '<span class="badge badge-primary">' + r.active_enrollments + '</span>'
+            : '<span class="text-muted">0</span>';
+        }},
+        { key: 'status', label: 'Trạng thái', width: '110px', render: function(r) {
+          return _badgeStatusLabel(r.status);
+        }},
+        { key: 'actions', label: '', width: '100px', render: function(r) {
+          return '<div class="table-actions">' +
+            '<button class="btn-icon" onclick="PageStudents.viewDetail(\'' + r.id + '\')" title="Xem chi tiết"><span class="material-icons-round" style="font-size:18px;">visibility</span></button>' +
+            '<button class="btn-icon" onclick="PageStudents.showForm(\'' + r.id + '\')" title="Sửa"><span class="material-icons-round" style="font-size:18px;">edit</span></button>' +
+            '<button class="btn-icon" onclick="PageStudents.deleteStudent(\'' + r.id + '\', \'' + _esc(r.full_name) + '\')" title="Xóa"><span class="material-icons-round" style="font-size:18px;color:var(--error);">delete</span></button>' +
+          '</div>';
+        }}
+      ],
+      data: result.data,
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      emptyMessage: 'Chưa có học viên nào',
+      emptyIcon: 'people',
+      onPageChangeFn: 'PageStudents.goToPage'
+    });
+  }
+
+  // ── Search & Filter ────────────────────────────────────────
+
+  function onSearch(val) {
+    clearTimeout(_searchTimer);
+    _searchTimer = setTimeout(function() {
+      _search = val;
+      _page = 1;
+      _loadData();
+    }, 400);
+  }
+
+  function onFilterStatus(val) { _filterStatus = val; _page = 1; _loadData(); }
+  function onFilterGender(val) { _filterGender = val; _page = 1; _loadData(); }
+  function goToPage(p) { _page = p; _loadData(); }
+
+  // ── View Detail ────────────────────────────────────────────
+
+  function viewDetail(id) {
+    API.call('student.getById', { id: id }).then(function(res) {
+      if (!res.success) return;
+      var s = res.data;
+      var p = s.parent || {};
+
+      var body =
+        '<div style="display:flex;gap:24px;flex-wrap:wrap;">' +
+          // Left column
+          '<div style="flex:1;min-width:260px;">' +
+            '<h4 style="margin-bottom:12px;color:var(--gray-700);">Thông tin cá nhân</h4>' +
+            _detailRow('Mã HV', s.id) +
+            _detailRow('Họ tên', s.full_name) +
+            _detailRow('Tên gọi', s.nickname) +
+            _detailRow('Giới tính', _statusLabel(s.gender)) +
+            _detailRow('Ngày sinh', _formatDate(s.date_of_birth)) +
+            _detailRow('Tuổi', s.age) +
+            _detailRow('Trường', s.school) +
+            _detailRow('Lớp/Khối', s.grade) +
+            _detailRow('Địa chỉ', s.address) +
+            _detailRow('Sức khỏe', s.health_note) +
+            _detailRow('Ngày nhập học', _formatDate(s.enrollment_date)) +
+            _detailRow('Nguồn giới thiệu', s.referral_source) +
+            _detailRow('Trạng thái', _badgeStatusLabel(s.status)) +
+            _detailRow('Ghi chú', s.notes) +
+          '</div>' +
+          // Right column
+          '<div style="flex:1;min-width:260px;">' +
+            '<h4 style="margin-bottom:12px;color:var(--gray-700);">Phụ huynh</h4>' +
+            (p.id
+              ? _detailRow('Họ tên', p.full_name) +
+                _detailRow('Quan hệ', _statusLabel(p.relationship)) +
+                _detailRow('SĐT', p.phone) +
+                _detailRow('Email', p.email) +
+                _detailRow('Zalo', p.zalo)
+              : '<div class="alert alert-warning" style="margin-top:8px;"><span class="material-icons-round">info</span> Chưa liên kết phụ huynh</div>'
+            ) +
+
+            '<h4 style="margin:20px 0 12px;color:var(--gray-700);">Đăng ký học (' + (s.enrollments || []).length + ')</h4>' +
+            _renderEnrollmentList(s.enrollments || []) +
+          '</div>' +
+        '</div>';
+
+      var footer = '<button class="btn btn-ghost" onclick="App.closeModal()">Đóng</button>' +
+        '<button class="btn btn-primary" onclick="App.closeModal();PageStudents.showForm(\'' + s.id + '\')">' +
+          '<span class="material-icons-round">edit</span> Chỉnh sửa' +
+        '</button>';
+
+      App.showModal('Chi tiết học viên: ' + s.full_name, body, footer, 'lg');
+    });
+  }
+
+  function _detailRow(label, value) {
+    if (!value && value !== 0) value = '<span class="text-muted">—</span>';
+    return '<div style="display:flex;padding:6px 0;border-bottom:1px solid var(--gray-50);font-size:13px;">' +
+      '<span style="width:130px;color:var(--gray-500);flex-shrink:0;">' + _esc(label) + '</span>' +
+      '<span style="color:var(--gray-800);flex:1;">' + value + '</span>' +
+    '</div>';
+  }
+
+  function _renderEnrollmentList(enrollments) {
+    if (enrollments.length === 0) {
+      return '<div class="text-muted text-sm" style="padding:8px 0;">Chưa đăng ký lớp nào</div>';
+    }
+    var html = '<div style="display:flex;flex-direction:column;gap:6px;">';
+    enrollments.forEach(function(e) {
+      html += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--gray-50);border-radius:var(--radius-md);border-left:3px solid ' + (e.subject_color || 'var(--primary-500)') + ';">' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + _esc(e.class_name) + '</div>' +
+          '<div class="text-xs text-muted">' + _esc(e.subject_name) + '</div>' +
+        '</div>' +
+        _badgeStatusLabel(e.status) +
+      '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  // ── Delete ─────────────────────────────────────────────────
+
+  function deleteStudent(id, name) {
+    App.confirm('Bạn muốn vô hiệu hóa học viên "' + name + '"?\n(Học viên sẽ chuyển sang trạng thái Ngưng)').then(function(ok) {
+      if (!ok) return;
+      API.call('student.remove', { id: id }).then(function(res) {
+        if (res.success) {
+          Toast.show(res.message, 'success');
+          _loadStats();
+          _loadData();
+        }
+      });
+    });
+  }
+
+  // ── Show Form (Add/Edit) ───────────────────────────────────
+
+  function showForm(id) {
+    if (id) {
+      API.call('student.getById', { id: id }).then(function(res) {
+        if (res.success) {
+          _renderForm(res.data);
+        }
+      });
+    } else {
+      _renderForm(null);
+    }
+  }
+
+  // ── Import ─────────────────────────────────────────────────
+
+  function showImport() {
+    var body =
+      '<div class="alert alert-info"><span class="material-icons-round">info</span>' +
+        'Paste dữ liệu từ Excel/Google Sheet vào ô bên dưới. Mỗi dòng một học viên, các cột cách nhau bằng Tab.' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label">Thứ tự cột (cách bởi Tab):</label>' +
+        '<div class="text-sm text-muted" style="padding:8px 12px;background:var(--gray-50);border-radius:var(--radius-md);font-family:monospace;">' +
+          'Họ tên → Tên gọi → Giới tính (Nam/Nữ) → Ngày sinh (dd/mm/yyyy) → Trường → Lớp → Địa chỉ → Ghi chú' +
+        '</div>' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label">Dán dữ liệu tại đây:</label>' +
+        '<textarea class="form-control" id="importTextarea" rows="10" placeholder="Nguyễn Văn A\tA\tNam\t01/01/2015\tTH ABC\t3\t123 Đường XYZ\tKhông"></textarea>' +
+      '</div>';
+
+    var footer =
+      '<button class="btn btn-ghost" onclick="App.closeModal()">Hủy</button>' +
+      '<button class="btn btn-primary" onclick="PageStudents.processImport()">' +
+        '<span class="material-icons-round">upload</span> Import' +
+      '</button>';
+
+    App.showModal('Import danh sách học viên', body, footer, 'lg');
+  }
+
+  function processImport() {
+    var text = _el('importTextarea').value.trim();
+    if (!text) {
+      Toast.show('Vui lòng nhập dữ liệu!', 'error');
+      return;
+    }
+
+    var lines = text.split('\n').filter(function(l) { return l.trim(); });
+    var rows = lines.map(function(line) {
+      var cols = line.split('\t');
+      var gender = '';
+      if (cols[2]) {
+        var g = cols[2].trim().toLowerCase();
+        gender = (g === 'nam' || g === 'male') ? 'MALE' : (g === 'nữ' || g === 'nu' || g === 'female') ? 'FEMALE' : '';
+      }
+
+      var dob = '';
+      if (cols[3]) {
+        var parts = cols[3].trim().split('/');
+        if (parts.length === 3) {
+          dob = parts[2] + '-' + parts[1].padStart(2, '0') + '-' + parts[0].padStart(2, '0');
+        }
+      }
+
+      return {
+        full_name:  (cols[0] || '').trim(),
+        nickname:   (cols[1] || '').trim(),
+        gender:     gender,
+        date_of_birth: dob,
+        school:     (cols[4] || '').trim(),
+        grade:      (cols[5] || '').trim(),
+        address:    (cols[6] || '').trim(),
+        notes:      (cols[7] || '').trim()
+      };
+    });
+
+    API.call('student.importData', { rows: rows }).then(function(res) {
+      if (res.success) {
+        App.closeModal();
+        Toast.show(res.message, 'success');
+        _loadStats();
+        _loadData();
+      }
+    });
+  }
+
+  // ── Export ─────────────────────────────────────────────────
+
+  function exportData() {
+    Toast.show('Đang chuẩn bị dữ liệu...', 'info');
+    API.call('student.exportData').then(function(res) {
+      if (!res.success) return;
+      var data = res.data;
+
+      var csv = 'Mã HV,Họ tên,Tên gọi,Giới tính,Ngày sinh,Tuổi,Trường,Lớp,Địa chỉ,Ngày nhập học,Trạng thái,Ghi chú\n';
+      data.forEach(function(s) {
+        csv += [s.id, s.full_name, s.nickname, _statusLabel(s.gender), _formatDate(s.date_of_birth), s.age, s.school, s.grade, s.address, _formatDate(s.enrollment_date), _statusLabel(s.status), s.notes]
+          .map(function(v) { return '"' + (v || '').toString().replace(/"/g, '""') + '"'; }).join(',') + '\n';
+      });
+
+      var blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'SKILLUP_HocVien_' + new Date().toISOString().slice(0,10) + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      Toast.show('Đã xuất ' + data.length + ' học viên!', 'success');
+    });
+  }
+
+  // ── PUBLIC API ─────────────────────────────────────────────
+
+  return {
+    render:          render,
+    onSearch:        onSearch,
+    onFilterStatus:  onFilterStatus,
+    onFilterGender:  onFilterGender,
+    goToPage:        goToPage,
+    showForm:        showForm,
+    viewDetail:      viewDetail,
+    deleteStudent:   deleteStudent,
+    showImport:      showImport,
+    processImport:   processImport,
+    exportData:      exportData
+  };
+
+})();
+</script>

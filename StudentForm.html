@@ -1,0 +1,284 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Student Add/Edit Form
+ *  File: Page_StudentForm.html
+ *  Used by: PageStudents.showForm() → _renderForm()
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+// Extend PageStudents with form functionality
+(function() {
+
+  // This function is called by PageStudents.showForm()
+  PageStudents._renderForm = _renderForm;
+
+  function _renderForm(data) {
+    var isEdit = data && data.id;
+    var title = isEdit ? 'Chỉnh sửa học viên: ' + data.full_name : 'Thêm học viên mới';
+
+    // Load parents for dropdown
+    API.call('parent.search', { q: '' }).then(function(parentRes) {
+      var parentOptions = [{ value: '', label: '-- Chưa liên kết --' }];
+      if (parentRes.success) {
+        parentRes.data.forEach(function(p) {
+          parentOptions.push({ value: p.id, label: p.full_name + ' (' + p.phone + ')' });
+        });
+      }
+
+      var body =
+        '<div style="max-height:65vh;overflow-y:auto;padding-right:4px;">' +
+
+        // Section: Thông tin cá nhân
+        '<h4 style="margin-bottom:12px;color:var(--primary-600);display:flex;align-items:center;gap:6px;">' +
+          '<span class="material-icons-round" style="font-size:20px;">person</span> Thông tin cá nhân' +
+        '</h4>' +
+        '<div class="form-row">' +
+          _formField('full_name', 'Họ tên', 'text', true, data) +
+          _formField('nickname', 'Tên gọi thân mật', 'text', false, data) +
+        '</div>' +
+        '<div class="form-row">' +
+          _formSelect('gender', 'Giới tính', [
+            {value:'',label:'-- Chọn --'},{value:'MALE',label:'Nam'},{value:'FEMALE',label:'Nữ'}
+          ], data) +
+          _formField('date_of_birth', 'Ngày sinh', 'date', false, data) +
+        '</div>' +
+
+        // Section: Học tập
+        '<h4 style="margin:20px 0 12px;color:var(--primary-600);display:flex;align-items:center;gap:6px;">' +
+          '<span class="material-icons-round" style="font-size:20px;">school</span> Thông tin học tập' +
+        '</h4>' +
+        '<div class="form-row">' +
+          _formField('school', 'Trường đang học', 'text', false, data) +
+          _formField('grade', 'Lớp / Khối', 'text', false, data) +
+        '</div>' +
+        '<div class="form-row">' +
+          _formField('enrollment_date', 'Ngày nhập học TT', 'date', false, data, new Date().toISOString().slice(0,10)) +
+          _formField('referral_source', 'Nguồn giới thiệu', 'text', false, data, '', 'Facebook, bạn bè, ...') +
+        '</div>' +
+
+        // Section: Phụ huynh
+        '<h4 style="margin:20px 0 12px;color:var(--primary-600);display:flex;align-items:center;gap:6px;">' +
+          '<span class="material-icons-round" style="font-size:20px;">family_restroom</span> Phụ huynh' +
+        '</h4>' +
+        '<div class="form-row">' +
+          '<div class="form-group" style="flex:2;">' +
+            '<label class="form-label">Chọn phụ huynh</label>' +
+            '<div style="display:flex;gap:8px;">' +
+              '<select class="form-control" id="sField_parent_id" style="flex:1;">' +
+                parentOptions.map(function(o) {
+                  var sel = (data && data.parent_id == o.value) ? ' selected' : '';
+                  return '<option value="' + o.value + '"' + sel + '>' + _esc(o.label) + '</option>';
+                }).join('') +
+              '</select>' +
+              '<button class="btn btn-ghost btn-sm" onclick="PageStudents._showQuickAddParent()" title="Thêm PH mới" type="button">' +
+                '<span class="material-icons-round">person_add</span>' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        // Section: Khác
+        '<h4 style="margin:20px 0 12px;color:var(--primary-600);display:flex;align-items:center;gap:6px;">' +
+          '<span class="material-icons-round" style="font-size:20px;">more_horiz</span> Thông tin khác' +
+        '</h4>' +
+        '<div class="form-group">' +
+          '<label class="form-label">Địa chỉ</label>' +
+          '<input type="text" class="form-control" id="sField_address" value="' + _esc((data && data.address) || '') + '">' +
+        '</div>' +
+        '<div class="form-row">' +
+          _formField('health_note', 'Ghi chú sức khỏe', 'text', false, data) +
+          (isEdit ? _formSelect('status', 'Trạng thái', [
+            {value:'ACTIVE',label:'Đang học'},{value:'INACTIVE',label:'Ngưng'},
+            {value:'GRADUATED',label:'Tốt nghiệp'},{value:'SUSPENDED',label:'Tạm ngưng'}
+          ], data) : '') +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label">Ghi chú</label>' +
+          '<textarea class="form-control" id="sField_notes" rows="2">' + _esc((data && data.notes) || '') + '</textarea>' +
+        '</div>' +
+
+        '</div>'; // end scrollable
+
+      var footer =
+        '<button class="btn btn-ghost" onclick="App.closeModal()">Hủy</button>' +
+        '<button class="btn btn-primary" onclick="PageStudents._saveForm(\'' + (isEdit ? data.id : '') + '\')">' +
+          '<span class="material-icons-round">save</span> ' + (isEdit ? 'Cập nhật' : 'Thêm mới') +
+        '</button>';
+
+      App.showModal(title, body, footer, 'lg');
+    });
+  }
+
+  // ── Quick Add Parent from Student Form ─────────────────────
+
+  PageStudents._showQuickAddParent = function() {
+    // Save current modal content
+    var currentModalBody = _el('modalBody').innerHTML;
+    var currentModalFooter = _el('modalFooter').innerHTML;
+    var currentModalTitle = _el('modalTitle').textContent;
+
+    var body =
+      '<div class="alert alert-info"><span class="material-icons-round">info</span>Thêm nhanh phụ huynh. Sau khi lưu sẽ tự động liên kết.</div>' +
+      '<div class="form-row">' +
+        _formFieldSimple('qp_full_name', 'Họ tên PH', '', true) +
+        _formSelectSimple('qp_relationship', 'Quan hệ', '', [
+          {value:'',label:'-- Chọn --'},{value:'FATHER',label:'Cha'},{value:'MOTHER',label:'Mẹ'},{value:'GUARDIAN',label:'Người giám hộ'},{value:'OTHER',label:'Khác'}
+        ]) +
+      '</div>' +
+      '<div class="form-row">' +
+        _formFieldSimple('qp_phone', 'SĐT chính', '', true, '0901234567') +
+        _formFieldSimple('qp_email', 'Email', '', false) +
+      '</div>';
+
+    var footer =
+      '<button class="btn btn-ghost" onclick="PageStudents._cancelQuickAddParent()">Quay lại</button>' +
+      '<button class="btn btn-success" onclick="PageStudents._saveQuickAddParent()">' +
+        '<span class="material-icons-round">save</span> Lưu phụ huynh' +
+      '</button>';
+
+    // Store for restoration
+    PageStudents._prevModal = { body: currentModalBody, footer: currentModalFooter, title: currentModalTitle };
+
+    _el('modalTitle').textContent = 'Thêm nhanh Phụ huynh';
+    _el('modalBody').innerHTML = body;
+    _el('modalFooter').innerHTML = footer;
+  };
+
+  PageStudents._cancelQuickAddParent = function() {
+    if (PageStudents._prevModal) {
+      _el('modalTitle').textContent = PageStudents._prevModal.title;
+      _el('modalBody').innerHTML = PageStudents._prevModal.body;
+      _el('modalFooter').innerHTML = PageStudents._prevModal.footer;
+      PageStudents._prevModal = null;
+    }
+  };
+
+  PageStudents._saveQuickAddParent = function() {
+    var name = _el('qp_full_name').value.trim();
+    var phone = _el('qp_phone').value.trim();
+
+    if (!name || !phone) {
+      Toast.show('Vui lòng nhập Họ tên và SĐT!', 'error');
+      return;
+    }
+
+    API.call('parent.create', {
+      full_name:    name,
+      relationship: _el('qp_relationship').value,
+      phone:        phone,
+      email:        _el('qp_email').value.trim()
+    }).then(function(res) {
+      if (res.success) {
+        Toast.show('Đã thêm phụ huynh!', 'success');
+
+        // Restore previous modal
+        if (PageStudents._prevModal) {
+          _el('modalTitle').textContent = PageStudents._prevModal.title;
+          _el('modalBody').innerHTML = PageStudents._prevModal.body;
+          _el('modalFooter').innerHTML = PageStudents._prevModal.footer;
+          PageStudents._prevModal = null;
+
+          // Add new parent to dropdown and select it
+          var dropdown = _el('sField_parent_id');
+          if (dropdown) {
+            var opt = document.createElement('option');
+            opt.value = res.data.id;
+            opt.textContent = res.data.full_name + ' (' + res.data.phone + ')';
+            opt.selected = true;
+            dropdown.appendChild(opt);
+          }
+        }
+      }
+    });
+  };
+
+  // ── Save Form ──────────────────────────────────────────────
+
+  PageStudents._saveForm = function(editId) {
+    var fields = ['full_name', 'nickname', 'gender', 'date_of_birth', 'school', 'grade',
+                  'parent_id', 'address', 'health_note', 'enrollment_date',
+                  'referral_source', 'notes'];
+
+    if (editId) fields.push('status');
+
+    var data = {};
+    fields.forEach(function(f) {
+      var el = _el('sField_' + f);
+      if (el) data[f] = el.value;
+    });
+
+    if (!data.full_name || !data.full_name.trim()) {
+      Toast.show('Họ tên không được để trống!', 'error');
+      _el('sField_full_name').classList.add('error');
+      _el('sField_full_name').focus();
+      return;
+    }
+
+    var endpoint = editId ? 'student.update' : 'student.create';
+    if (editId) data.id = editId;
+
+    API.call(endpoint, data).then(function(res) {
+      if (res.success) {
+        App.closeModal();
+        Toast.show(res.message, 'success');
+        // Refresh list
+        var container = _el('pageContent');
+        PageStudents.render(container);
+      }
+    });
+  };
+
+  // ── Form Helpers ───────────────────────────────────────────
+
+  function _formField(name, label, type, required, data, defaultVal, placeholder) {
+    type = type || 'text';
+    var val = (data && data[name] !== undefined && data[name] !== null) ? data[name] : (defaultVal || '');
+    if (type === 'date' && typeof val === 'string' && val.indexOf('T') > -1) {
+      val = val.split('T')[0];
+    }
+    var req = required ? '<span class="required">*</span>' : '';
+    return '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + req + '</label>' +
+      '<input type="' + type + '" class="form-control" id="sField_' + name + '" value="' + _esc(val.toString()) + '"' +
+      (placeholder ? ' placeholder="' + _esc(placeholder) + '"' : '') +
+      (required ? ' required' : '') + '>' +
+    '</div>';
+  }
+
+  function _formSelect(name, label, options, data) {
+    var val = (data && data[name]) || '';
+    var html = '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + '</label>' +
+      '<select class="form-control" id="sField_' + name + '">';
+    options.forEach(function(o) {
+      var sel = (o.value == val) ? ' selected' : '';
+      html += '<option value="' + o.value + '"' + sel + '>' + _esc(o.label) + '</option>';
+    });
+    html += '</select></div>';
+    return html;
+  }
+
+  function _formFieldSimple(id, label, val, required, placeholder) {
+    var req = required ? '<span class="required">*</span>' : '';
+    return '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + req + '</label>' +
+      '<input type="text" class="form-control" id="' + id + '" value="' + _esc(val || '') + '"' +
+      (placeholder ? ' placeholder="' + _esc(placeholder) + '"' : '') + '>' +
+    '</div>';
+  }
+
+  function _formSelectSimple(id, label, val, options) {
+    var html = '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + '</label>' +
+      '<select class="form-control" id="' + id + '">';
+    options.forEach(function(o) {
+      var sel = (o.value == val) ? ' selected' : '';
+      html += '<option value="' + o.value + '"' + sel + '>' + _esc(o.label) + '</option>';
+    });
+    html += '</select></div>';
+    return html;
+  }
+
+})();
+</script>

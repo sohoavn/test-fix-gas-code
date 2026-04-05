@@ -1,0 +1,608 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP MANAGEMENT SYSTEM — Core JavaScript
+ *  SPA Router, State Management, API Bridge, UI Utilities
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+// ─── GLOBAL STATE ────────────────────────────────────────────
+
+var AppState = {
+  user: null,
+  config: {},
+  navItems: [],
+  currentPage: 'dashboard',
+  isLoading: false,
+  sidebarCollapsed: false,
+  pageCache: {}
+};
+
+// ─── APP CONTROLLER ──────────────────────────────────────────
+
+var App = (function() {
+
+  // ── Initialize ──────────────────────────────────────────────
+
+  function init() {
+    console.log('[SKILLUP] Initializing...');
+    showLoading();
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (result && result.user) {
+          AppState.user = result.user;
+          AppState.config = result.config || {};
+          AppState.navItems = result.navItems || [];
+          showApp();
+        } else {
+          showLogin();
+        }
+      })
+      .withFailureHandler(function(err) {
+        console.error('[SKILLUP] Init error:', err);
+        showLogin();
+      })
+      .getSystemInfo();
+  }
+
+  // ── Show/Hide Screens ──────────────────────────────────────
+
+  function showLoading() {
+    _el('loadingScreen').style.display = 'flex';
+    _el('loginScreen').style.display = 'none';
+    _el('appLayout').style.display = 'none';
+  }
+
+  function showLogin() {
+    _el('loadingScreen').style.display = 'none';
+    _el('loginScreen').style.display = 'flex';
+    _el('appLayout').style.display = 'none';
+
+    google.script.run
+      .withSuccessHandler(function(email) {
+        _el('loginEmail').textContent = email || 'Không xác định';
+      })
+      .withFailureHandler(function() {
+        _el('loginEmail').textContent = 'Không xác định email';
+      })
+      .authGetCurrentUserEmail_();
+  }
+
+  function showApp() {
+    _el('loadingScreen').style.display = 'none';
+    _el('loginScreen').style.display = 'none';
+    _el('appLayout').style.display = 'flex';
+
+    renderSidebar();
+    renderUserInfo();
+
+    // Load initial page from hash or default
+    var hash = window.location.hash.replace('#', '') || 'dashboard';
+    navigate(hash);
+  }
+
+  // ── Login ──────────────────────────────────────────────────
+
+  function login() {
+    var btn = _el('btnLogin');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" style="width:18px;height:18px;border-width:2px;"></span> Đang đăng nhập...';
+    _el('loginError').style.display = 'none';
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (result.success) {
+          AppState.user = result.data;
+          // Reload system info
+          google.script.run
+            .withSuccessHandler(function(sysInfo) {
+              AppState.config = sysInfo.config || {};
+              AppState.navItems = sysInfo.navItems || [];
+              showApp();
+
+              if (result.data.isFirstLogin) {
+                Toast.show('Chào mừng! Tài khoản ADMIN đã được tạo. Hãy cập nhật thông tin Trung tâm tại Cài đặt.', 'info', 8000);
+              } else {
+                Toast.show('Đăng nhập thành công! Xin chào ' + result.data.name, 'success');
+              }
+            })
+            .getSystemInfo();
+        } else {
+          _el('loginError').style.display = 'block';
+          _el('loginError').textContent = result.message;
+          btn.disabled = false;
+          btn.innerHTML = '<span class="material-icons-round">login</span> Đăng nhập hệ thống';
+        }
+      })
+      .withFailureHandler(function(err) {
+        _el('loginError').style.display = 'block';
+        _el('loginError').textContent = 'Lỗi kết nối: ' + err.message;
+        btn.disabled = false;
+        btn.innerHTML = '<span class="material-icons-round">login</span> Đăng nhập hệ thống';
+      })
+      .authLogin();
+  }
+
+  function logout() {
+    AppState.user = null;
+    AppState.pageCache = {};
+    showLogin();
+    Toast.show('Đã đăng xuất.', 'info');
+  }
+
+  // ── Sidebar ─────────────────────────────────────────────────
+
+  function renderSidebar() {
+    var nav = _el('sidebarNav');
+    var html = '';
+
+    AppState.navItems.forEach(function(item) {
+      if (item.type === 'divider') {
+        html += '<div class="nav-divider"><span class="nav-divider-label">' + item.label + '</span></div>';
+      } else {
+        var isActive = AppState.currentPage === item.id ? ' active' : '';
+        html += '<div class="nav-item' + isActive + '" data-page="' + item.id + '" onclick="App.navigate(\'' + item.id + '\')">';
+        html += '<span class="material-icons-round nav-icon">' + item.icon + '</span>';
+        html += '<span class="nav-label">' + item.label + '</span>';
+        html += '</div>';
+      }
+    });
+
+    nav.innerHTML = html;
+  }
+
+  function toggleSidebar() {
+    var sidebar = _el('sidebar');
+    var overlay = _el('sidebarOverlay');
+    var isMobile = window.innerWidth <= 1024;
+
+    if (isMobile) {
+      sidebar.classList.toggle('mobile-open');
+      overlay.classList.toggle('show');
+    } else {
+      sidebar.classList.toggle('collapsed');
+      AppState.sidebarCollapsed = !AppState.sidebarCollapsed;
+    }
+  }
+
+  // ── Navigation / SPA Router ────────────────────────────────
+
+  function navigate(pageId) {
+    // Close mobile sidebar
+    _el('sidebar').classList.remove('mobile-open');
+    _el('sidebarOverlay').classList.remove('show');
+
+    // Close dropdowns
+    _el('userDropdown').classList.remove('show');
+
+    AppState.currentPage = pageId;
+    window.location.hash = pageId;
+
+    // Update active nav item
+    document.querySelectorAll('.nav-item').forEach(function(el) {
+      el.classList.toggle('active', el.dataset.page === pageId);
+    });
+
+    // Update breadcrumb
+    var navItem = AppState.navItems.find(function(n) { return n.id === pageId; });
+    _el('breadcrumb').innerHTML = '<span>' + (navItem ? navItem.label : pageId) + '</span>';
+
+    // Load page content
+    loadPage(pageId);
+  }
+
+  function loadPage(pageId) {
+    var content = _el('pageContent');
+
+    // Show skeleton loader
+    content.innerHTML = '<div class="page-loading">' +
+      '<div class="skeleton skeleton-title"></div>' +
+      '<div class="skeleton skeleton-card" style="height:80px;margin-bottom:16px;"></div>' +
+      '<div class="skeleton skeleton-card" style="height:200px;"></div>' +
+      '</div>';
+
+    // Check if page module exists
+    var pageModules = {
+      'dashboard':     typeof PageDashboard !== 'undefined' ? PageDashboard : null,
+      'students':      typeof PageStudents !== 'undefined' ? PageStudents : null,
+      'parents':       typeof PageParents !== 'undefined' ? PageParents : null,
+      'teachers':      typeof PageTeachers !== 'undefined' ? PageTeachers : null,
+      'subjects':      typeof PageSubjects !== 'undefined' ? PageSubjects : null,
+      'rooms':         typeof PageRooms !== 'undefined' ? PageRooms : null,
+      'classes':       typeof PageClasses !== 'undefined' ? PageClasses : null,
+      'registrations': typeof PageRegistrations !== 'undefined' ? PageRegistrations : null,
+      'enrollment':    typeof PageEnrollment !== 'undefined' ? PageEnrollment : null,
+      'attendance':    typeof PageAttendance !== 'undefined' ? PageAttendance : null,
+      'makeup':        typeof PageMakeup !== 'undefined' ? PageMakeup : null,
+      'fee-plans':     typeof PageFeePlans !== 'undefined' ? PageFeePlans : null,
+      'payments':      typeof PagePayments !== 'undefined' ? PagePayments : null,
+      'receipts':      typeof PageReceipts !== 'undefined' ? PageReceipts : null,
+      'reports':       typeof PageReports !== 'undefined' ? PageReports : null,
+      'notifications': typeof PageNotifications !== 'undefined' ? PageNotifications : null,
+      'backup':        typeof PageBackup !== 'undefined' ? PageBackup : null,
+      'settings':      typeof PageSettings !== 'undefined' ? PageSettings : null,
+      'activity-log':  typeof PageActivityLog !== 'undefined' ? PageActivityLog : null,
+      'profile':       typeof PageProfile !== 'undefined' ? PageProfile : null
+    };
+
+    var pageModule = pageModules[pageId];
+
+    if (pageModule && typeof pageModule.render === 'function') {
+      pageModule.render(content);
+    } else {
+      content.innerHTML = getComingSoonPage(pageId, navItem ? navItem.label : pageId);
+    }
+  }
+
+  function getComingSoonPage(pageId, label) {
+    return '<div class="empty-state" style="margin-top:60px;">' +
+      '<span class="material-icons-round" style="font-size:80px;color:var(--primary-200);">construction</span>' +
+      '<h3>Module "' + _esc(label) + '"</h3>' +
+      '<p>Tính năng này sẽ được triển khai trong bản cập nhật tiếp theo.</p>' +
+      '<span class="badge badge-info">Coming Soon</span>' +
+      '</div>';
+  }
+
+  function refreshPage() {
+    CacheManager_client.clear();
+    navigate(AppState.currentPage);
+    Toast.show('Đã làm mới trang.', 'info');
+  }
+
+  // ── User Info ──────────────────────────────────────────────
+
+  function renderUserInfo() {
+    var u = AppState.user;
+    if (!u) return;
+
+    var initial = (u.name || u.email || 'U').charAt(0).toUpperCase();
+
+    _el('userName').textContent = u.name || 'User';
+    _el('userRole').textContent = u.role || '';
+    _el('userAvatar').textContent = initial;
+    _el('headerAvatar').textContent = initial;
+    _el('dropdownName').textContent = u.name || 'User';
+    _el('dropdownEmail').textContent = u.email || '';
+    _el('popupAvatar').textContent = initial;
+    _el('popupName').textContent = u.name || 'User';
+    _el('popupEmail').textContent = u.email || '';
+    _el('popupRole').textContent = u.role || '';
+
+    var centerName = AppState.config.centerName || 'SKILLUP';
+    _el('sidebarTitle').textContent = centerName;
+    _el('headerCenterName').textContent = centerName;
+  }
+
+  // ── User Dropdown ──────────────────────────────────────────
+
+  function toggleUserDropdown() {
+    _el('userDropdown').classList.toggle('show');
+  }
+
+  function showUserMenu() {
+    _el('userMenuPopup').style.display = 'flex';
+  }
+
+  function closeUserMenu() {
+    _el('userMenuPopup').style.display = 'none';
+  }
+
+  // ── Modal ──────────────────────────────────────────────────
+
+  function showModal(title, bodyHtml, footerHtml, size) {
+    _el('modalTitle').textContent = title;
+    _el('modalBody').innerHTML = bodyHtml;
+    _el('modalFooter').innerHTML = footerHtml || '';
+    _el('modalFooter').style.display = footerHtml ? 'flex' : 'none';
+
+    var dialog = _el('modalOverlay').querySelector('.modal-dialog');
+    dialog.className = 'modal-dialog' + (size ? ' modal-' + size : '');
+
+    _el('modalOverlay').style.display = 'flex';
+  }
+
+  function closeModal() {
+    _el('modalOverlay').style.display = 'none';
+    _el('modalBody').innerHTML = '';
+    _el('modalFooter').innerHTML = '';
+  }
+
+  // ── Confirm Dialog ─────────────────────────────────────────
+
+  var _confirmResolve = null;
+
+  function confirm(message, title) {
+    return new Promise(function(resolve) {
+      _confirmResolve = resolve;
+      _el('confirmTitle').textContent = title || 'Xác nhận';
+      _el('confirmMessage').textContent = message;
+      _el('confirmOverlay').style.display = 'flex';
+    });
+  }
+
+  function closeConfirm(result) {
+    _el('confirmOverlay').style.display = 'none';
+    if (_confirmResolve) {
+      _confirmResolve(result);
+      _confirmResolve = null;
+    }
+  }
+
+  // ── Return Public API ──────────────────────────────────────
+
+  return {
+    init:               init,
+    login:              login,
+    logout:             logout,
+    navigate:           navigate,
+    refreshPage:        refreshPage,
+    toggleSidebar:      toggleSidebar,
+    toggleUserDropdown: toggleUserDropdown,
+    showUserMenu:       showUserMenu,
+    closeUserMenu:      closeUserMenu,
+    showModal:          showModal,
+    closeModal:         closeModal,
+    confirm:            confirm,
+    closeConfirm:       closeConfirm
+  };
+
+})();
+
+// ─── TOAST NOTIFICATIONS ─────────────────────────────────────
+
+var Toast = {
+  show: function(message, type, duration) {
+    type = type || 'info';
+    duration = duration || 4000;
+
+    var icons = {
+      success: 'check_circle',
+      error:   'error',
+      warning: 'warning',
+      info:    'info'
+    };
+
+    var container = _el('toastContainer');
+    var toast = document.createElement('div');
+    toast.className = 'toast toast-' + type;
+    toast.innerHTML =
+      '<span class="material-icons-round">' + icons[type] + '</span>' +
+      '<span class="toast-message">' + _esc(message) + '</span>' +
+      '<button class="toast-close" onclick="this.parentElement.remove()">' +
+      '<span class="material-icons-round" style="font-size:16px;">close</span></button>';
+
+    container.appendChild(toast);
+
+    setTimeout(function() {
+      toast.classList.add('toast-out');
+      setTimeout(function() { toast.remove(); }, 300);
+    }, duration);
+  }
+};
+
+// ─── API BRIDGE ──────────────────────────────────────────────
+
+var API = {
+  call: function(endpoint, params) {
+    return new Promise(function(resolve, reject) {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result && result.success === false) {
+            Toast.show(result.message || 'Có lỗi xảy ra', 'error');
+          }
+          resolve(result);
+        })
+        .withFailureHandler(function(err) {
+          console.error('[API Error]', endpoint, err);
+          Toast.show('Lỗi kết nối: ' + err.message, 'error');
+          reject(err);
+        })
+        .api(endpoint, params || {});
+    });
+  }
+};
+
+// ─── CLIENT-SIDE CACHE ──────────────────────────────────────
+
+var CacheManager_client = {
+  _store: {},
+  _ttl: {},
+
+  get: function(key) {
+    if (this._ttl[key] && Date.now() > this._ttl[key]) {
+      delete this._store[key];
+      delete this._ttl[key];
+      return null;
+    }
+    return this._store[key] || null;
+  },
+
+  set: function(key, value, ttlMs) {
+    this._store[key] = value;
+    this._ttl[key] = Date.now() + (ttlMs || 300000); // 5 min default
+  },
+
+  remove: function(key) {
+    delete this._store[key];
+    delete this._ttl[key];
+  },
+
+  clear: function() {
+    this._store = {};
+    this._ttl = {};
+  }
+};
+
+// ─── UTILITY FUNCTIONS ──────────────────────────────────────
+
+function _el(id) {
+  return document.getElementById(id);
+}
+
+function _esc(str) {
+  if (!str) return '';
+  var div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function _formatCurrency(amount) {
+  if (!amount && amount !== 0) return '0 ₫';
+  return parseInt(amount).toLocaleString('vi-VN') + ' ₫';
+}
+
+function _formatDate(isoStr) {
+  if (!isoStr) return '';
+  var d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+  var dd = ('0' + d.getDate()).slice(-2);
+  var mm = ('0' + (d.getMonth() + 1)).slice(-2);
+  return dd + '/' + mm + '/' + d.getFullYear();
+}
+
+function _formatDateTime(isoStr) {
+  if (!isoStr) return '';
+  var d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+  var dd = ('0' + d.getDate()).slice(-2);
+  var mm = ('0' + (d.getMonth() + 1)).slice(-2);
+  var hh = ('0' + d.getHours()).slice(-2);
+  var mi = ('0' + d.getMinutes()).slice(-2);
+  return dd + '/' + mm + '/' + d.getFullYear() + ' ' + hh + ':' + mi;
+}
+
+function _badgeStatus(status) {
+  var map = {
+    'ACTIVE':       'badge-success',
+    'INACTIVE':     'badge-gray',
+    'PRESENT':      'badge-success',
+    'ABSENT':       'badge-danger',
+    'LATE':         'badge-warning',
+    'EXCUSED':      'badge-info',
+    'MAKEUP_PRESENT':'badge-teal',
+    'MAKEUP_ABSENT':'badge-danger',
+    'UPCOMING':     'badge-info',
+    'COMPLETED':    'badge-success',
+    'CANCELLED':    'badge-gray',
+    'DRAFT':        'badge-gray',
+    'PENDING':      'badge-warning',
+    'APPROVED':     'badge-success',
+    'REJECTED':     'badge-danger',
+    'UNPAID':       'badge-danger',
+    'PARTIAL':      'badge-warning',
+    'PAID':         'badge-success',
+    'AVAILABLE':    'badge-info',
+    'SCHEDULED':    'badge-purple',
+    'USED':         'badge-success',
+    'EXPIRED':      'badge-gray',
+    'GRADUATED':    'badge-teal',
+    'SUSPENDED':    'badge-danger',
+    'DROPPED':      'badge-danger',
+    'HOLD':         'badge-warning',
+    'ISSUED':       'badge-success',
+    'REFUNDED':     'badge-warning',
+    'SENT':         'badge-success',
+    'FAILED':       'badge-danger',
+    'SUCCESS':      'badge-success',
+    'NEW':          'badge-info',
+    'ADDITIONAL':   'badge-purple'
+  };
+  return '<span class="badge ' + (map[status] || 'badge-gray') + '">' + _esc(status) + '</span>';
+}
+
+function _statusLabel(status) {
+  var labels = {
+    'ACTIVE':'Hoạt động','INACTIVE':'Ngưng','PRESENT':'Có mặt','ABSENT':'Vắng',
+    'LATE':'Trễ','EXCUSED':'Nghỉ phép','MAKEUP_PRESENT':'Đã bù','MAKEUP_ABSENT':'Vắng bù',
+    'UPCOMING':'Sắp mở','COMPLETED':'Hoàn thành','CANCELLED':'Đã hủy',
+    'DRAFT':'Nháp','PENDING':'Chờ duyệt','APPROVED':'Đã duyệt','REJECTED':'Từ chối',
+    'UNPAID':'Chưa đóng','PARTIAL':'Đóng 1 phần','PAID':'Đã đóng đủ',
+    'AVAILABLE':'Sẵn sàng','SCHEDULED':'Đã xếp lịch','USED':'Đã sử dụng','EXPIRED':'Hết hạn',
+    'GRADUATED':'Tốt nghiệp','SUSPENDED':'Tạm ngưng','DROPPED':'Đã rời',
+    'HOLD':'Tạm dừng','ISSUED':'Đã xuất','REFUNDED':'Hoàn tiền',
+    'NEW':'Mới','ADDITIONAL':'Bổ sung',
+    'MALE':'Nam','FEMALE':'Nữ',
+    'FATHER':'Cha','MOTHER':'Mẹ','GUARDIAN':'Người giám hộ','OTHER':'Khác',
+    'PER_SESSION':'Theo ca','PER_COURSE':'Theo khóa','PER_MONTH':'Theo tháng','PER_TERM':'Theo kỳ','CUSTOM':'Tùy chỉnh',
+    'CASH':'Tiền mặt','TRANSFER':'Chuyển khoản','MOMO':'MoMo','ZALO_PAY':'ZaloPay',
+    'SAME_CLASS':'Cùng lớp','OTHER_CLASS':'Lớp khác','SPECIAL_SESSION':'Buổi đặc biệt',
+    'ADMIN':'Quản trị viên','MANAGER':'Quản lý','STAFF':'Nhân viên'
+  };
+  return labels[status] || status;
+}
+
+function _badgeStatusLabel(status) {
+  var map = {
+    'ACTIVE':'badge-success','INACTIVE':'badge-gray','PRESENT':'badge-success',
+    'ABSENT':'badge-danger','LATE':'badge-warning','EXCUSED':'badge-info',
+    'MAKEUP_PRESENT':'badge-teal','MAKEUP_ABSENT':'badge-danger',
+    'UPCOMING':'badge-info','COMPLETED':'badge-success','CANCELLED':'badge-gray',
+    'DRAFT':'badge-gray','PENDING':'badge-warning','APPROVED':'badge-success','REJECTED':'badge-danger',
+    'UNPAID':'badge-danger','PARTIAL':'badge-warning','PAID':'badge-success',
+    'AVAILABLE':'badge-info','SCHEDULED':'badge-purple','USED':'badge-success','EXPIRED':'badge-gray',
+    'GRADUATED':'badge-teal','SUSPENDED':'badge-danger','DROPPED':'badge-danger','HOLD':'badge-warning',
+    'ISSUED':'badge-success','REFUNDED':'badge-warning',
+    'NEW':'badge-info','ADDITIONAL':'badge-purple'
+  };
+  return '<span class="badge ' + (map[status] || 'badge-gray') + '">' + _esc(_statusLabel(status)) + '</span>';
+}
+
+// ─── Global helper for server-side to get email ──────────────
+
+function authGetCurrentUserEmail_() {
+  // This calls server function
+}
+
+// ─── CLOSE DROPDOWNS ON OUTSIDE CLICK ────────────────────────
+
+document.addEventListener('click', function(e) {
+  var dropdown = _el('userDropdown');
+  var btn = document.querySelector('.user-menu-btn');
+  if (dropdown && btn && !btn.contains(e.target) && !dropdown.contains(e.target)) {
+    dropdown.classList.remove('show');
+  }
+});
+
+// ─── HASH CHANGE LISTENER ────────────────────────────────────
+
+window.addEventListener('hashchange', function() {
+  var hash = window.location.hash.replace('#', '');
+  if (hash && hash !== AppState.currentPage) {
+    App.navigate(hash);
+  }
+});
+
+// ─── INIT ON DOM READY ──────────────────────────────────────
+
+document.addEventListener('DOMContentLoaded', function() {
+  App.init();
+});
+
+// Also call init if DOM already loaded (GAS sometimes quirky)
+if (document.readyState === 'complete' || document.readyState === 'interactive') {
+  setTimeout(App.init, 100);
+}
+
+function showLogin() {
+    _el('loadingScreen').style.display = 'none';
+    _el('loginScreen').style.display = 'flex';
+    _el('appLayout').style.display = 'none';
+
+    // Lấy email hiển thị
+    google.script.run
+      .withSuccessHandler(function(email) {
+        _el('loginEmail').textContent = email || 'Không xác định';
+      })
+      .withFailureHandler(function() {
+        _el('loginEmail').textContent = 'Không xác định email';
+      })
+      .authGetCurrentUserEmail_();
+
+    // ═══ THÊM MỚI: Enhance login screen with center info ═══
+    if (typeof LoginHelper !== 'undefined' && AppState.config) {
+      LoginHelper.enhanceLoginScreen(AppState.config);
+    }
+}
+
+</script>

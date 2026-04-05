@@ -1,0 +1,294 @@
+<script>
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  SKILLUP — Parents Page (List + CRUD)
+ *  File: Page_Parents.html
+ * ═══════════════════════════════════════════════════════════════
+ */
+
+var PageParents = (function() {
+
+  var _page = 1;
+  var _limit = 20;
+  var _search = '';
+  var _searchTimer = null;
+
+  function render(container) {
+    container.innerHTML =
+      '<div class="page-header">' +
+        '<div><h1 class="page-title">Quản lý Phụ huynh</h1><p class="page-subtitle">Thông tin liên lạc phụ huynh học viên</p></div>' +
+        '<div class="page-header-actions">' +
+          '<button class="btn btn-primary" onclick="PageParents.showForm()">' +
+            '<span class="material-icons-round">person_add</span> Thêm phụ huynh' +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      ToolbarComponent.render({
+        searchPlaceholder: 'Tìm theo tên, SĐT, email...',
+        onSearchFn: 'PageParents.onSearch'
+      }) +
+      '<div class="card"><div class="card-body p-0" id="parentTableContainer">' +
+        '<div class="skeleton skeleton-card" style="height:300px;margin:16px;"></div>' +
+      '</div></div>';
+
+    _loadData();
+  }
+
+  function _loadData() {
+    API.call('parent.getList', {
+      page: _page, limit: _limit, search: _search
+    }).then(function(res) {
+      if (!res.success) return;
+      _renderTable(res.data);
+    });
+  }
+
+  function _renderTable(result) {
+    _el('parentTableContainer').innerHTML = TableComponent.render({
+      columns: [
+        { key: 'id', label: 'Mã', width: '90px', render: function(r) {
+          return '<span class="text-muted text-sm">' + _esc(r.id) + '</span>';
+        }},
+        { key: 'full_name', label: 'Họ tên', render: function(r) {
+          var relIcon = { FATHER: '👨', MOTHER: '👩', GUARDIAN: '🧑', OTHER: '👤' };
+          return '<div style="display:flex;align-items:center;gap:10px;">' +
+            '<span style="font-size:20px;">' + (relIcon[r.relationship] || '👤') + '</span>' +
+            '<div>' +
+              '<div style="font-weight:600;">' + _esc(r.full_name) + '</div>' +
+              '<div class="text-xs text-muted">' + _esc(_statusLabel(r.relationship)) + '</div>' +
+            '</div>' +
+          '</div>';
+        }},
+        { key: 'phone', label: 'Liên hệ', render: function(r) {
+          var html = '<div style="font-size:13px;">';
+          html += '<div>📞 ' + _esc(r.phone || '—') + '</div>';
+          if (r.email) html += '<div class="text-xs text-muted">📧 ' + _esc(r.email) + '</div>';
+          if (r.zalo) html += '<div class="text-xs text-muted">💬 ' + _esc(r.zalo) + '</div>';
+          html += '</div>';
+          return html;
+        }},
+        { key: 'occupation', label: 'Nghề nghiệp', render: function(r) {
+          return '<span class="text-sm">' + _esc(r.occupation || '—') + '</span>';
+        }},
+        { key: 'children_count', label: 'Học viên', width: '80px', align: 'center', render: function(r) {
+          return r.children_count > 0
+            ? '<span class="badge badge-primary">' + r.children_count + '</span>'
+            : '<span class="text-muted">0</span>';
+        }},
+        { key: 'actions', label: '', width: '120px', render: function(r) {
+          return '<div class="table-actions">' +
+            '<button class="btn-icon" onclick="PageParents.viewDetail(\'' + r.id + '\')" title="Xem"><span class="material-icons-round" style="font-size:18px;">visibility</span></button>' +
+            '<button class="btn-icon" onclick="PageParents.showForm(\'' + r.id + '\')" title="Sửa"><span class="material-icons-round" style="font-size:18px;">edit</span></button>' +
+            '<button class="btn-icon" onclick="PageParents.deleteParent(\'' + r.id + '\', \'' + _esc(r.full_name) + '\')" title="Xóa"><span class="material-icons-round" style="font-size:18px;color:var(--error);">delete</span></button>' +
+          '</div>';
+        }}
+      ],
+      data: result.data,
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      emptyMessage: 'Chưa có phụ huynh nào',
+      emptyIcon: 'family_restroom',
+      onPageChangeFn: 'PageParents.goToPage'
+    });
+  }
+
+  // ── Search ─────────────────────────────────────────────────
+
+  function onSearch(val) {
+    clearTimeout(_searchTimer);
+    _searchTimer = setTimeout(function() {
+      _search = val; _page = 1; _loadData();
+    }, 400);
+  }
+
+  function goToPage(p) { _page = p; _loadData(); }
+
+  // ── View Detail ────────────────────────────────────────────
+
+  function viewDetail(id) {
+    API.call('parent.getById', { id: id }).then(function(res) {
+      if (!res.success) return;
+      var p = res.data;
+
+      var body =
+        '<div style="display:flex;gap:24px;flex-wrap:wrap;">' +
+          '<div style="flex:1;min-width:250px;">' +
+            '<h4 style="margin-bottom:12px;color:var(--gray-700);">Thông tin phụ huynh</h4>' +
+            _dRow('Mã', p.id) +
+            _dRow('Họ tên', p.full_name) +
+            _dRow('Quan hệ', _statusLabel(p.relationship)) +
+            _dRow('SĐT chính', p.phone) +
+            _dRow('SĐT phụ', p.phone2) +
+            _dRow('Email', p.email) +
+            _dRow('Zalo', p.zalo) +
+            _dRow('Địa chỉ', p.address) +
+            _dRow('Nghề nghiệp', p.occupation) +
+            _dRow('Ghi chú', p.notes) +
+          '</div>' +
+          '<div style="flex:1;min-width:250px;">' +
+            '<h4 style="margin-bottom:12px;color:var(--gray-700);">Học viên liên kết (' + (p.children || []).length + ')</h4>' +
+            _renderChildrenList(p.children || []) +
+          '</div>' +
+        '</div>';
+
+      var footer = '<button class="btn btn-ghost" onclick="App.closeModal()">Đóng</button>' +
+        '<button class="btn btn-primary" onclick="App.closeModal();PageParents.showForm(\'' + p.id + '\')">' +
+          '<span class="material-icons-round">edit</span> Chỉnh sửa</button>';
+
+      App.showModal('Chi tiết phụ huynh: ' + p.full_name, body, footer, 'lg');
+    });
+  }
+
+  function _dRow(label, value) {
+    if (!value && value !== 0) value = '<span class="text-muted">—</span>';
+    return '<div style="display:flex;padding:6px 0;border-bottom:1px solid var(--gray-50);font-size:13px;">' +
+      '<span style="width:110px;color:var(--gray-500);flex-shrink:0;">' + _esc(label) + '</span>' +
+      '<span style="color:var(--gray-800);flex:1;">' + value + '</span></div>';
+  }
+
+  function _renderChildrenList(children) {
+    if (children.length === 0) return '<div class="text-muted text-sm">Chưa liên kết học viên nào</div>';
+    var html = '';
+    children.forEach(function(c) {
+      var genderIcon = c.gender === 'MALE' ? '👦' : c.gender === 'FEMALE' ? '👧' : '🧒';
+      html += '<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--gray-50);border-radius:var(--radius-md);margin-bottom:6px;">' +
+        '<span style="font-size:20px;">' + genderIcon + '</span>' +
+        '<div style="flex:1;">' +
+          '<div style="font-weight:600;font-size:13px;">' + _esc(c.full_name) + '</div>' +
+          '<div class="text-xs text-muted">' + _esc(c.id) + (c.age ? ' • ' + c.age + ' tuổi' : '') + '</div>' +
+        '</div>' +
+        _badgeStatusLabel(c.status) +
+      '</div>';
+    });
+    return html;
+  }
+
+  // ── Show Form ──────────────────────────────────────────────
+
+  function showForm(id) {
+    var isEdit = !!id;
+    var loadData = isEdit ? API.call('parent.getById', { id: id }) : Promise.resolve({ success: true, data: {} });
+
+    loadData.then(function(res) {
+      if (!res.success) return;
+      var d = res.data || {};
+
+      var body =
+        '<div class="form-row">' +
+          _pField('full_name', 'Họ tên', d.full_name, true) +
+          _pSelect('relationship', 'Quan hệ', d.relationship, [
+            {value:'',label:'-- Chọn --'},{value:'FATHER',label:'Cha'},{value:'MOTHER',label:'Mẹ'},
+            {value:'GUARDIAN',label:'Người giám hộ'},{value:'OTHER',label:'Khác'}
+          ]) +
+        '</div>' +
+        '<div class="form-row">' +
+          _pField('phone', 'SĐT chính', d.phone, true, '0901234567') +
+          _pField('phone2', 'SĐT phụ', d.phone2) +
+        '</div>' +
+        '<div class="form-row">' +
+          _pField('email', 'Email', d.email, false, 'email@gmail.com') +
+          _pField('zalo', 'Zalo', d.zalo) +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label">Địa chỉ</label>' +
+          '<input type="text" class="form-control" id="pField_address" value="' + _esc(d.address || '') + '">' +
+        '</div>' +
+        '<div class="form-row">' +
+          _pField('occupation', 'Nghề nghiệp', d.occupation) +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label">Ghi chú</label>' +
+          '<textarea class="form-control" id="pField_notes" rows="2">' + _esc(d.notes || '') + '</textarea>' +
+        '</div>';
+
+      var footer =
+        '<button class="btn btn-ghost" onclick="App.closeModal()">Hủy</button>' +
+        '<button class="btn btn-primary" onclick="PageParents.saveForm(\'' + (isEdit ? d.id : '') + '\')">' +
+          '<span class="material-icons-round">save</span> ' + (isEdit ? 'Cập nhật' : 'Thêm mới') +
+        '</button>';
+
+      App.showModal(isEdit ? 'Chỉnh sửa phụ huynh' : 'Thêm phụ huynh mới', body, footer);
+    });
+  }
+
+  function saveForm(editId) {
+    var fields = ['full_name', 'relationship', 'phone', 'phone2', 'email', 'zalo', 'address', 'occupation', 'notes'];
+    var data = {};
+    fields.forEach(function(f) {
+      var el = _el('pField_' + f);
+      if (el) data[f] = el.value;
+    });
+
+    if (!data.full_name || !data.full_name.trim()) {
+      Toast.show('Họ tên không được để trống!', 'error');
+      return;
+    }
+    if (!data.phone || !data.phone.trim()) {
+      Toast.show('Số điện thoại không được để trống!', 'error');
+      return;
+    }
+
+    var endpoint = editId ? 'parent.update' : 'parent.create';
+    if (editId) data.id = editId;
+
+    API.call(endpoint, data).then(function(res) {
+      if (res.success) {
+        App.closeModal();
+        Toast.show(res.message, 'success');
+        _loadData();
+      }
+    });
+  }
+
+  // ── Delete ─────────────────────────────────────────────────
+
+  function deleteParent(id, name) {
+    App.confirm('Bạn muốn xóa phụ huynh "' + name + '"?\nPhụ huynh chỉ xóa được khi không còn liên kết học viên đang học.').then(function(ok) {
+      if (!ok) return;
+      API.call('parent.remove', { id: id }).then(function(res) {
+        if (res.success) {
+          Toast.show(res.message, 'success');
+          _loadData();
+        }
+      });
+    });
+  }
+
+  // ── Form Helpers ───────────────────────────────────────────
+
+  function _pField(name, label, value, required, placeholder) {
+    var req = required ? '<span class="required">*</span>' : '';
+    return '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + req + '</label>' +
+      '<input type="text" class="form-control" id="pField_' + name + '" value="' + _esc(value || '') + '"' +
+      (placeholder ? ' placeholder="' + _esc(placeholder) + '"' : '') + '>' +
+    '</div>';
+  }
+
+  function _pSelect(name, label, value, options) {
+    var html = '<div class="form-group">' +
+      '<label class="form-label">' + _esc(label) + '</label>' +
+      '<select class="form-control" id="pField_' + name + '">';
+    options.forEach(function(o) {
+      var sel = (o.value == value) ? ' selected' : '';
+      html += '<option value="' + o.value + '"' + sel + '>' + _esc(o.label) + '</option>';
+    });
+    html += '</select></div>';
+    return html;
+  }
+
+  // ── PUBLIC API ─────────────────────────────────────────────
+
+  return {
+    render:       render,
+    onSearch:     onSearch,
+    goToPage:     goToPage,
+    showForm:     showForm,
+    saveForm:     saveForm,
+    viewDetail:   viewDetail,
+    deleteParent: deleteParent
+  };
+
+})();
+</script>
